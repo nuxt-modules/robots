@@ -24,6 +24,12 @@ describe('issue 338 production indexing', () => {
   it.each(['/private/settings', '/private/not-a-number', '/public-child', '/authored'])('keeps public routes indexable at %s', async (path) => {
     expect((await fetch(path)).headers.get('x-robots-tag')).not.toContain('noindex')
   })
+  it.each([
+    ['/directives', 'noai'],
+    ['/custom', 'index, follow'],
+  ])('applies page rules at %s', async (path, rule) => {
+    expect((await fetch(path)).headers.get('x-robots-tag')).toBe(rule)
+  })
   it('preserves defaults for null Content-like inputs', async () => {
     const response = await fetch('/null')
     expect(response.status).toBe(200)
