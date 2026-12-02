@@ -1,4 +1,4 @@
-import { parseRobotsTxt, validateRobots } from '@nuxtjs/robots/util'
+import { matchPathToRule, normalizeGroup, parseRobotsTxt, validateRobots } from '@nuxtjs/robots/util'
 import { defineEventHandler, getQuery } from 'nuxt/server'
 
 export interface ProductionDebugResponse {
@@ -69,16 +69,25 @@ export default defineEventHandler(async (e): Promise<ProductionDebugResponse> =>
   const robotsTxt = await response.text()
   const parsed = validateRobots(parseRobotsTxt(robotsTxt))
 
-  // Check if any group disallows all paths for all user agents
-  const hasBlockAll = parsed.groups.some(g =>
-    g.userAgent.includes('*') && g.disallow.includes('/'),
-  )
+  // Check if a wildcard group blocks the site root, using the same longest-match rules as page checks
+  let blockingRule: string | undefined
+  for (const group of parsed.groups) {
+    if (!group.userAgent.includes('*'))
+      continue
+    const rule = matchPathToRule('/', normalizeGroup(group)._rules || [])
+    if (rule && !rule.allow) {
+      blockingRule = rule.pattern
+      break
+    }
+  }
 
   return {
     url: baseUrl,
     robotsTxt,
-    indexable: !hasBlockAll,
-    hints: hasBlockAll ? ['robots.txt blocks all crawlers with Disallow: /'] : [],
+    indexable: !blockingRule,
+    hints: blockingRule
+      ? [`robots.txt blocks all crawlers with Disallow: ${blockingRule}`]
+      : [],
     validation: {
       errors: parsed.errors,
       warnings: parsed.warnings,
