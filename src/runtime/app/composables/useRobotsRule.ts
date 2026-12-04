@@ -44,17 +44,20 @@ export function useRobotsRule(rule?: ReactiveRobotsValue) {
       return
 
     let finalRule: string
+    const robotsConfig = config['nuxt-robots'] as any
+    const site = event.context.siteConfig?.get()
+    const siteIndexable = !site || (typeof site.indexable === 'undefined' ? site.env === 'production' : String(site.indexable) === 'true')
 
+    // A non-indexable site keeps the disabled rule, whatever the page asks for
+    if (!siteIndexable) {
+      finalRule = robotsConfig.robotsDisabledValue
+    }
     // Handle boolean values
-    if (typeof _rule === 'boolean') {
-      const robotsConfig = config['nuxt-robots'] as any
-      const site = event.context.siteConfig?.get()
-      const siteIndexable = !site || (typeof site.indexable === 'undefined' ? site.env === 'production' : String(site.indexable) === 'true')
-      finalRule = _rule && siteIndexable ? robotsConfig.robotsEnabledValue : robotsConfig.robotsDisabledValue
+    else if (typeof _rule === 'boolean') {
+      finalRule = _rule ? robotsConfig.robotsEnabledValue : robotsConfig.robotsDisabledValue
     }
     // Handle object directive values
     else if (typeof _rule === 'object' && _rule !== null) {
-      const robotsConfig = config['nuxt-robots'] as any
       finalRule = robotsDirectivesFromObject(_rule).join(', ') || robotsConfig.robotsEnabledValue
     }
     // Handle string values
@@ -67,7 +70,6 @@ export function useRobotsRule(rule?: ReactiveRobotsValue) {
       rule: finalRule,
       indexable: event.context.robots?.indexable ?? !finalRule.includes('noindex'),
     }
-    const robotsConfig = config['nuxt-robots'] as any
     if (robotsConfig.header) {
       setRobotsHeader(finalRule)
     }

@@ -4,9 +4,9 @@ import { describe, expect, it } from 'vitest'
 
 const { resolve } = createResolver(import.meta.url)
 await setup({ rootDir: resolve('../fixtures/issue338'), dev: false, build: true, nuxtConfig: { site: { env: 'staging' } } })
-describe('page boolean on a staging site', () => {
-  it('keeps the globally disabled header and meta', async () => {
-    const response = await fetch('/')
+describe('page rules on a staging site', () => {
+  it.each(['/', '/directives', '/custom'])('keeps the globally disabled header and meta at %s', async (path) => {
+    const response = await fetch(path)
     expect(response.status).toBe(200)
     expect(response.headers.get('x-robots-tag')).toBe('noindex, nofollow')
     expect(await response.text()).toContain('<meta name="robots" content="noindex, nofollow">')
