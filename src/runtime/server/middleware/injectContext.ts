@@ -7,7 +7,10 @@ export default defineEventHandler(async (e) => {
   if (e.url.pathname === '/robots.txt' || e.url.pathname.startsWith('/__') || e.url.pathname.startsWith('/api') || e.url.pathname.startsWith('/_nuxt')) {
     // Search engines can index JSON. A non-indexable site sends noindex on these paths too.
     const { header, robotsDisabledValue } = useRuntimeConfigNuxtRobots(e)
-    if (header && !getSiteRobotConfig(e).indexable)
+    const siteIndexable = getSiteRobotConfig(e).indexable
+    // a page under one of these prefixes (e.g. /apiary) can still call useRobotsRule()
+    e.context.robotsSiteIndexable = siteIndexable
+    if (header && !siteIndexable)
       e.res.headers.set('X-Robots-Tag', robotsDisabledValue)
     return
   }
@@ -20,8 +23,9 @@ export default defineEventHandler(async (e) => {
       e.res.headers.set('X-Robots-Tag', robotConfig.rule)
     }
     e.context.robots = robotConfig
-    // the site-level decision used above, so useRobotsRule() can't override it
-    e.context.robotsSiteIndexable = skipSiteIndexable || getSiteRobotConfig(e).indexable
+    // the site-level decision, so useRobotsRule() can't override it. getSiteRobotConfig() only
+    // accepts a valid ?mockProductionEnv preview in debug or dev mode
+    e.context.robotsSiteIndexable = getSiteRobotConfig(e).indexable
 
     // also compute production config for devtools
     if (import.meta.dev) {

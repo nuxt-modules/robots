@@ -14,7 +14,12 @@ await setup({
   },
 })
 describe('page rules with a wildcard Disallow: /', () => {
-  it.each(['/', '/directives', '/custom'])('keeps the disabled header and meta at %s', async (path) => {
+  it.each([
+    '/',
+    '/directives',
+    '/custom',
+    '/apiary',
+  ])('keeps the disabled header and meta at %s', async (path) => {
     const response = await fetch(path)
     expect(response.headers.get('x-robots-tag')).toBe('noindex, nofollow')
     expect(await response.text()).toContain('<meta name="robots" content="noindex, nofollow">')

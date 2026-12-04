@@ -16,4 +16,8 @@ describe('page rules on a staging site', () => {
     expect(response.headers.get('x-robots-tag')).toBe('noai')
     expect(await response.text()).toContain('<meta name="robots" content="noai">')
   })
+  it('keeps the disabled rule when the preview flag is false', async () => {
+    const response = await fetch('/directives?mockProductionEnv=false')
+    expect(await response.text()).toContain('<meta name="robots" content="noindex, nofollow">')
+  })
 })
