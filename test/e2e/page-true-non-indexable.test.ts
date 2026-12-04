@@ -11,4 +11,9 @@ describe('page rules on a staging site', () => {
     expect(response.headers.get('x-robots-tag')).toBe('noindex, nofollow')
     expect(await response.text()).toContain('<meta name="robots" content="noindex, nofollow">')
   })
+  it('keeps page rules when previewing production', async () => {
+    const response = await fetch('/directives?mockProductionEnv=true')
+    expect(response.headers.get('x-robots-tag')).toBe('noai')
+    expect(await response.text()).toContain('<meta name="robots" content="noai">')
+  })
 })

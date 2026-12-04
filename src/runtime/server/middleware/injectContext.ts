@@ -14,11 +14,14 @@ export default defineEventHandler(async (e) => {
   const nuxtRobotsConfig = useRuntimeConfigNuxtRobots(e)
   if (nuxtRobotsConfig) {
     const { header } = nuxtRobotsConfig
-    const robotConfig = getPathRobotConfig(e, { skipSiteIndexable: Boolean(getQuery(e)?.mockProductionEnv) })
+    const skipSiteIndexable = Boolean(getQuery(e)?.mockProductionEnv)
+    const robotConfig = getPathRobotConfig(e, { skipSiteIndexable })
     if (header) {
       e.res.headers.set('X-Robots-Tag', robotConfig.rule)
     }
     e.context.robots = robotConfig
+    // the site-level decision used above, so useRobotsRule() can't override it
+    e.context.robotsSiteIndexable = skipSiteIndexable || getSiteRobotConfig(e).indexable
 
     // also compute production config for devtools
     if (import.meta.dev) {
