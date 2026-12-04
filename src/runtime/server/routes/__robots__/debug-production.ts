@@ -1,4 +1,4 @@
-import { parseRobotsTxt, validateRobots } from '@nuxtjs/robots/util'
+import { matchPathToRule, normalizeGroup, parseRobotsTxt, validateRobots } from '@nuxtjs/robots/util'
 import { defineEventHandler, getQuery } from 'nuxt/server'
 
 export interface ProductionDebugResponse {
@@ -69,16 +69,23 @@ export default defineEventHandler(async (e): Promise<ProductionDebugResponse> =>
   const robotsTxt = await response.text()
   const parsed = validateRobots(parseRobotsTxt(robotsTxt))
 
-  // Check if any group disallows all paths for all user agents
-  const hasBlockAll = parsed.groups.some(g =>
-    g.userAgent.includes('*') && g.disallow.includes('/'),
-  )
+  // Wildcard groups combine into one rule set (RFC 9309). The site counts as blocked when
+  // a rule covering every path (`/`, `/*`) wins for the root, not for root-only rules like `/$`.
+  const wildcardRules = parsed.groups
+    .filter(group => group.userAgent.includes('*'))
+    .flatMap(group => normalizeGroup(group)._rules || [])
+  const rootRule = matchPathToRule('/', wildcardRules)
+  const blockingRule = rootRule && !rootRule.allow && rootRule.pattern.replace(/\*+$/, '') === '/'
+    ? rootRule.pattern
+    : undefined
 
   return {
     url: baseUrl,
     robotsTxt,
-    indexable: !hasBlockAll,
-    hints: hasBlockAll ? ['robots.txt blocks all crawlers with Disallow: /'] : [],
+    indexable: !blockingRule,
+    hints: blockingRule
+      ? [`robots.txt blocks all crawlers with Disallow: ${blockingRule}`]
+      : [],
     validation: {
       errors: parsed.errors,
       warnings: parsed.warnings,
