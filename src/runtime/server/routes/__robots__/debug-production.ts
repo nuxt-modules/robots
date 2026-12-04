@@ -69,17 +69,15 @@ export default defineEventHandler(async (e): Promise<ProductionDebugResponse> =>
   const robotsTxt = await response.text()
   const parsed = validateRobots(parseRobotsTxt(robotsTxt))
 
-  // Check if a wildcard group blocks the site root, using the same longest-match rules as page checks
-  let blockingRule: string | undefined
-  for (const group of parsed.groups) {
-    if (!group.userAgent.includes('*'))
-      continue
-    const rule = matchPathToRule('/', normalizeGroup(group)._rules || [])
-    if (rule && !rule.allow) {
-      blockingRule = rule.pattern
-      break
-    }
-  }
+  // Wildcard groups combine into one rule set (RFC 9309). The site counts as blocked when
+  // a rule covering every path (`/`, `/*`) wins for the root, not for root-only rules like `/$`.
+  const wildcardRules = parsed.groups
+    .filter(group => group.userAgent.includes('*'))
+    .flatMap(group => normalizeGroup(group)._rules || [])
+  const rootRule = matchPathToRule('/', wildcardRules)
+  const blockingRule = rootRule && !rootRule.allow && rootRule.pattern.replace(/\*+$/, '') === '/'
+    ? rootRule.pattern
+    : undefined
 
   return {
     url: baseUrl,

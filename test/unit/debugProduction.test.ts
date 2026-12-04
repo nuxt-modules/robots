@@ -31,6 +31,8 @@ describe('debug-production indexable check', () => {
     'User-agent: *\nDisallow: /\nAllow: /',
     'User-agent: *\nDisallow: /admin',
     'User-agent: Googlebot\nDisallow: /',
+    'User-agent: *\nDisallow: /*\n\nUser-agent: *\nAllow: /*',
+    'User-agent: *\nDisallow: /$',
   ])('keeps a crawlable site root indexable: %j', async (txt) => {
     const result = await check(txt)
     expect(result.indexable).toBe(true)
