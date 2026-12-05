@@ -1,6 +1,6 @@
 import type { RequestEvent } from 'nuxt/server'
 import type { RobotsContext } from '../../types'
-import { matchPathToRule, normaliseRobotsRouteRule } from '@nuxtjs/robots/util'
+import { matchRobotsTxtRule, normaliseRobotsRouteRule } from '@nuxtjs/robots/util'
 import { getRequestHeader, matchRouteRules, useRuntimeConfig } from 'nuxt/server'
 import { parseURL, withoutBase, withoutTrailingSlash } from 'ufo'
 // @ts-expect-error Virtual server template registered by the module.
@@ -33,53 +33,20 @@ export function getPathRobotConfig(e: RequestEvent, options?: { userAgent?: stri
   }
   const nitroApp = useNitroApp()
   // 1. robots txt no indexing
-  const groups = [
-    // run explicit user agent matching first
-    ...nitroApp._robots.ctx.groups.filter((g) => {
-      if (userAgent) {
-        // The group's product token has to be found in the user agent, not the other way around:
-        // crawlers send a product string (`Mozilla/5.0 (compatible; Googlebot/2.1; ...)`), which
-        // can never be a substring of `Googlebot`. Equality still matches, so a bare token passed
-        // through `options.userAgent` keeps working.
-        return g.userAgent.some(ua => !!ua && userAgent.toLowerCase().includes(ua.toLowerCase()))
-      }
-      return false
-    }),
-    // run wildcard matches second
-    ...nitroApp._robots.ctx.groups.filter(g => g.userAgent.includes('*')),
-  ]
-  for (const group of groups) {
-    // When skipSiteIndexable is set, skip both the group-level _indexable shortcut
-    // and the blanket disallow: / rule, as these are site-level indexability signals.
-    // This allows sitemaps to still generate URLs in non-indexable environments (e.g. staging)
-    // while still respecting specific path disallow rules like /admin.
-    if (!options?.skipSiteIndexable && group._indexable === false) {
-      return {
-        indexable: false,
-        rule: robotsDisabledValue,
-        debug: {
-          source: '/robots.txt',
-          line: JSON.stringify(group),
-        },
-      }
-    }
-    const rules = options?.skipSiteIndexable
-      ? (group._rules || []).filter(r => r.pattern !== '/')
-      : (group._rules || [])
-    const robotsTxtRule = matchPathToRule(path, rules)
-    if (robotsTxtRule) {
-      if (!robotsTxtRule.allow) {
-        return {
-          indexable: false,
-          rule: robotsDisabledValue,
-          debug: {
-            source: '/robots.txt',
-            line: `Disallow: ${robotsTxtRule.pattern}`,
-          },
-        }
-      }
-      // exit loop continue to other checks (explicit robots allows)
-      break
+  // When skipSiteIndexable is set, skip the blanket disallow: / rule, a site-level indexability
+  // signal. This allows sitemaps to still generate URLs in non-indexable environments (e.g. staging)
+  // while still respecting specific path disallow rules like /admin.
+  const robotsTxtRule = matchRobotsTxtRule(nitroApp._robots.ctx.groups, path, userAgent, {
+    skipRootDisallow: options?.skipSiteIndexable,
+  })
+  if (robotsTxtRule && !robotsTxtRule.allow) {
+    return {
+      indexable: false,
+      rule: robotsDisabledValue,
+      debug: {
+        source: '/robots.txt',
+        line: robotsTxtRule.line,
+      },
     }
   }
 
