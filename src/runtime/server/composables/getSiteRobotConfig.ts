@@ -1,5 +1,6 @@
 import type { RequestEvent } from 'nuxt/server'
 import type { ParsedRobotsTxt } from '../../types'
+import { wildcardBlocksAllPaths } from '@nuxtjs/robots/util'
 import { getQuery } from 'nuxt/server'
 import { getSiteConfig, getSiteIndexable } from '#site-config/server'
 import { useRuntimeConfigNuxtRobots } from './useRuntimeConfigNuxtRobots'
@@ -35,12 +36,12 @@ export function getSiteRobotConfig(e: RequestEvent): { indexable: boolean, hints
         : 'Indexing is enabled.')
     }
   }
-  // get wildcard groups and which if they include an exclude for `/`
-  if ((groups as ParsedRobotsTxt['groups']).some(g => g.userAgent.includes('*') && g.disallow.includes('/'))) {
+  // the combined wildcard groups block the root and every other path
+  if (wildcardBlocksAllPaths(groups as ParsedRobotsTxt['groups'])) {
     indexable = false
     hints.push('You are blocking all user agents with a wildcard `Disallow /`.')
   }
-  else if ((groups as ParsedRobotsTxt['groups']).some(g => g.disallow.includes('/'))) {
+  else if ((groups as ParsedRobotsTxt['groups']).some(g => !g.userAgent.includes('*') && g.disallow.includes('/'))) {
     hints.push('You are blocking specific user agents with `Disallow /`.')
   }
   return { indexable, hints }
