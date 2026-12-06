@@ -386,9 +386,10 @@ function combinedRules(groups: RobotsGroupResolved[]): Required<RobotsGroupResol
 /**
  * The robots.txt rule deciding a path for a user agent, or `null` when no rule matches.
  *
- * The groups naming the agent are combined, and so are the `*` groups when no group names it
- * (RFC 9309 2.2.1). A named agent whose own groups have no matching rule falls back to the
- * `*` groups one at a time, unchanged from earlier releases.
+ * The groups naming the agent's most specific token are combined (`Googlebot-Image` over
+ * `Googlebot`), and so are the `*` groups when no group names it (RFC 9309 2.2.1). When none of
+ * their rules match, the other groups naming the agent and then the `*` groups are checked one
+ * at a time, unchanged from earlier releases.
  */
 export function matchRobotsTxtRule(
   groups: (RobotsGroupInput | RobotsGroupResolved)[],
@@ -398,10 +399,14 @@ export function matchRobotsTxtRule(
 ): { allow: boolean, line: string } | null {
   const resolved = groups.map(resolveGroup)
   const agent = userAgent?.toLowerCase()
-  // a group names the agent when its product token is found in the agent's user agent string
-  const named = agent
-    ? resolved.filter(g => g.userAgent.some(ua => !!ua && agent.includes(ua.toLowerCase())))
-    : []
+  const longest = (tokens: string[]) => tokens.reduce((a, b) => b.length > a.length
+    ? b
+    : a, '')
+  // the agent a group names: the longest of its tokens found in the user agent string
+  const namedAgent = (group: RobotsGroupResolved) => agent
+    ? longest(group.userAgent.map(ua => ua.toLowerCase()).filter(ua => !!ua && agent.includes(ua)))
+    : ''
+  const named = resolved.filter(g => namedAgent(g))
   const wildcard = resolved.filter(g => g.userAgent.includes('*'))
   const applicable = (rules: Required<RobotsGroupResolved>['_rules']) => options?.skipRootDisallow
     ? rules.filter(r => r.pattern !== '/')
@@ -411,16 +416,23 @@ export function matchRobotsTxtRule(
     line: `${rule.allow ? 'Allow' : 'Disallow'}: ${rule.pattern}`,
   })
 
-  const primary = named.length
-    ? named
+  // the agent's own groups: those naming its most specific token, so `Googlebot-Image` over `Googlebot`
+  const ownAgent = longest(named.map(namedAgent))
+  const own = named.length
+    ? named.filter(g => namedAgent(g) === ownAgent)
     : wildcard
-  const rule = matchPathToRule(path, applicable(combinedRules(primary)))
+  const rule = matchPathToRule(path, applicable(combinedRules(own)))
   if (rule)
     return toMatch(rule)
   if (!named.length)
     return null
 
-  for (const group of wildcard) {
+  // then the less specific groups and the `*` groups, one at a time as in earlier releases
+  const rest = [
+    ...named.filter(g => !own.includes(g)),
+    ...wildcard,
+  ]
+  for (const group of rest) {
     if (!options?.skipRootDisallow && group._indexable === false) {
       return {
         allow: false,
@@ -440,9 +452,14 @@ export function matchRobotsTxtRule(
  * `Disallow: /` + `Allow: /$`, leave the site indexable.
  */
 export function wildcardBlocksAllPaths(groups: (RobotsGroupInput | RobotsGroupResolved)[]): boolean {
-  const rules = combinedRules(groups.map(resolveGroup).filter(g => g.userAgent.includes('*')))
-  if (!rules.some(r => !r.allow && r.pattern === '/'))
+  // read `disallow` / `allow` rather than `_rules`, which is stale once a group is edited after normalising
+  const wildcard = groups.filter(g => asArray(g.userAgent).includes('*'))
+  if (!wildcard.some(g => asArray(g.disallow).includes('/')))
     return false
+  const rules = wildcard.flatMap(g => [
+    ...asArray(g.disallow).filter(Boolean).map((pattern: string) => ({ pattern, allow: false })),
+    ...asArray(g.allow).filter(Boolean).map((pattern: string) => ({ pattern, allow: true })),
+  ])
   return matchPathToRule('/', rules)?.allow === false
 }
 

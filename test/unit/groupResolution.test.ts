@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { escapeRobotsPath, matchPathToRule, matchRobotsTxtRule, parseRobotsTxt, wildcardBlocksAllPaths } from '../../src/runtime/util'
+import { escapeRobotsPath, matchPathToRule, matchRobotsTxtRule, normalizeGroup, parseRobotsTxt, wildcardBlocksAllPaths } from '../../src/runtime/util'
 
 const GOOGLEBOT = 'Mozilla/5.0 (compatible; Googlebot/2.1; +http://www.google.com/bot.html)'
 
@@ -111,6 +111,32 @@ describe('matchRobotsTxtRule', () => {
     expect(match(txt, '/a/b', BINGBOT)).toEqual({ allow: true, line: 'Allow: /a/b' })
     expect(match(txt, '/a/c', BINGBOT)).toEqual({ allow: false, line: 'Disallow: /a' })
   })
+  it('uses the groups of the most specific agent', () => {
+    const IMAGE = 'Googlebot-Image/1.0'
+    // either order: Google picks the Googlebot-Image group
+    for (const txt of [
+      'User-agent: Googlebot-Image\nDisallow: /images\n\nUser-agent: Googlebot\nAllow: /images',
+      'User-agent: Googlebot\nAllow: /images\n\nUser-agent: Googlebot-Image\nDisallow: /images',
+    ]) {
+      expect(match(txt, '/images/a.png', IMAGE)).toEqual({ allow: false, line: 'Disallow: /images' })
+      expect(match(txt, '/images/a.png', GOOGLEBOT)).toEqual({ allow: true, line: 'Allow: /images' })
+    }
+  })
+  it('does not combine the groups of a less specific agent with the most specific one', () => {
+    const txt = 'User-agent: Googlebot\nAllow: /a\n\nUser-agent: Googlebot-Image\nAllow: /a\n\nUser-agent: Googlebot\nDisallow: /a$'
+    expect(match(txt, '/a', 'Googlebot-Image/1.0')).toEqual({ allow: true, line: 'Allow: /a' })
+    expect(match(txt, '/a', GOOGLEBOT)).toEqual({ allow: false, line: 'Disallow: /a$' })
+  })
+  it('combines the groups of the most specific agent', () => {
+    const txt = 'User-agent: Googlebot-Image\nDisallow: /a\n\nUser-agent: Googlebot\nDisallow: /a/b/c\n\nUser-agent: googlebot-image\nAllow: /a/b'
+    expect(match(txt, '/a/b/c', 'Googlebot-Image/1.0')).toEqual({ allow: true, line: 'Allow: /a/b' })
+  })
+  it('checks the less specific groups one at a time when the most specific ones do not match', () => {
+    const txt = 'User-agent: Googlebot\nAllow: /x\n\nUser-agent: Googlebot-Image\nDisallow: /images\n\nUser-agent: Googlebot\nDisallow: /x/y'
+    // as before: the first Googlebot group with a matching rule decides
+    expect(match(txt, '/x/y', 'Googlebot-Image/1.0')).toEqual({ allow: true, line: 'Allow: /x' })
+    expect(match(txt, '/x/y', GOOGLEBOT)).toEqual({ allow: false, line: 'Disallow: /x/y' })
+  })
   it('lets the allow rules of a named group open a path under its own `Disallow: /`', () => {
     const txt = 'User-agent: Bingbot\nDisallow: /\nAllow: /public'
     expect(match(txt, '/public', BINGBOT)).toEqual({ allow: true, line: 'Allow: /public' })
@@ -195,5 +221,19 @@ describe('wildcardBlocksAllPaths', () => {
     '',
   ])('keeps the site indexable without a wildcard `Disallow: /`: %j', (txt) => {
     expect(blocks(txt)).toBe(false)
+  })
+  it('reads groups edited after they were normalised', () => {
+    // the module merges the top-level `disallow` into the normalised * group
+    const groups = parseRobotsTxt('User-agent: *\nDisallow: /admin').groups.map(normalizeGroup)
+    groups[0]!.disallow.push('/')
+    expect(wildcardBlocksAllPaths(groups)).toBe(true)
+    groups[0]!.allow.push('/$')
+    expect(wildcardBlocksAllPaths(groups)).toBe(false)
+  })
+  it('accepts groups that are not normalised yet', () => {
+    const blocked = { userAgent: '*', disallow: '/' } as any
+    const allowedBack = { userAgent: '*', disallow: '/', allow: '/' } as any
+    expect(wildcardBlocksAllPaths([blocked])).toBe(true)
+    expect(wildcardBlocksAllPaths([allowedBack])).toBe(false)
   })
 })
