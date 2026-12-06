@@ -20,4 +20,8 @@ describe('page rules on a staging site', () => {
     const response = await fetch('/directives?mockProductionEnv=false')
     expect(await response.text()).toContain('<meta name="robots" content="noindex, nofollow">')
   })
+  it('keeps the disabled header without a page rule when the preview flag is false', async () => {
+    const response = await fetch('/null?mockProductionEnv=false')
+    expect(response.headers.get('x-robots-tag')).toBe('noindex, nofollow')
+  })
 })

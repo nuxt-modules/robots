@@ -1,6 +1,6 @@
-import { defineEventHandler, getQuery } from 'nuxt/server'
+import { defineEventHandler } from 'nuxt/server'
 import { getPathRobotConfig } from '../composables/getPathRobotConfig'
-import { getSiteRobotConfig } from '../composables/getSiteRobotConfig'
+import { getSiteRobotConfig, isMockProductionEnv } from '../composables/getSiteRobotConfig'
 import { useRuntimeConfigNuxtRobots } from '../composables/useRuntimeConfigNuxtRobots'
 
 export default defineEventHandler(async (e) => {
@@ -17,14 +17,13 @@ export default defineEventHandler(async (e) => {
   const nuxtRobotsConfig = useRuntimeConfigNuxtRobots(e)
   if (nuxtRobotsConfig) {
     const { header } = nuxtRobotsConfig
-    const skipSiteIndexable = Boolean(getQuery(e)?.mockProductionEnv)
+    const skipSiteIndexable = isMockProductionEnv(e)
     const robotConfig = getPathRobotConfig(e, { skipSiteIndexable })
     if (header) {
       e.res.headers.set('X-Robots-Tag', robotConfig.rule)
     }
     e.context.robots = robotConfig
-    // the site-level decision, so useRobotsRule() can't override it. getSiteRobotConfig() only
-    // accepts a valid ?mockProductionEnv preview in debug or dev mode
+    // the site-level decision, so useRobotsRule() can't override it
     e.context.robotsSiteIndexable = getSiteRobotConfig(e).indexable
 
     // also compute production config for devtools
