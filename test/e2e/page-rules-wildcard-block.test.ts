@@ -21,6 +21,8 @@ describe('page rules with a wildcard Disallow: /', () => {
     '/apiary',
     '/?siteIndexable=true',
     '/directives?mockProductionEnv=true',
+    '/private/settings?mockProductionEnv',
+    '/private/settings?mockProductionEnv=true',
   ])('keeps the disabled header and meta at %s', async (path) => {
     const response = await fetch(path)
     expect(response.headers.get('x-robots-tag')).toBe('noindex, nofollow')

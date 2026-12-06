@@ -1,6 +1,6 @@
 import { defineEventHandler } from 'nuxt/server'
 import { getPathRobotConfig } from '../composables/getPathRobotConfig'
-import { getSiteIndexableOverride, getSiteRobotConfig, isMockProductionEnv } from '../composables/getSiteRobotConfig'
+import { getSiteIndexableOverride, getSiteRobotConfig } from '../composables/getSiteRobotConfig'
 import { useRuntimeConfigNuxtRobots } from '../composables/useRuntimeConfigNuxtRobots'
 
 export default defineEventHandler(async (e) => {
@@ -16,14 +16,15 @@ export default defineEventHandler(async (e) => {
   const nuxtRobotsConfig = useRuntimeConfigNuxtRobots(e)
   if (nuxtRobotsConfig) {
     const { header } = nuxtRobotsConfig
-    const skipSiteIndexable = isMockProductionEnv(e)
-    const robotConfig = getPathRobotConfig(e, { skipSiteIndexable })
+    // a preview or a wildcard `Disallow: /`, which useRobotsRule() can't see in Site Config
+    const siteIndexableOverride = getSiteIndexableOverride(e)
+    // a preview skips the Site Config check, but never a wildcard `Disallow: /`
+    const robotConfig = getPathRobotConfig(e, { skipSiteIndexable: siteIndexableOverride === true })
     if (header) {
       e.res.headers.set('X-Robots-Tag', robotConfig.rule)
     }
     e.context.robots = robotConfig
-    // a preview or a wildcard `Disallow: /`, which useRobotsRule() can't see in Site Config
-    e.context.robotsSiteIndexableOverride = getSiteIndexableOverride(e)
+    e.context.robotsSiteIndexableOverride = siteIndexableOverride
 
     // also compute production config for devtools
     if (import.meta.dev) {
