@@ -1,16 +1,15 @@
 import { defineEventHandler } from 'nuxt/server'
 import { getPathRobotConfig } from '../composables/getPathRobotConfig'
-import { getSiteRobotConfig, isMockProductionEnv } from '../composables/getSiteRobotConfig'
+import { getSiteIndexableOverride, getSiteRobotConfig, isMockProductionEnv } from '../composables/getSiteRobotConfig'
 import { useRuntimeConfigNuxtRobots } from '../composables/useRuntimeConfigNuxtRobots'
 
 export default defineEventHandler(async (e) => {
   if (e.url.pathname === '/robots.txt' || e.url.pathname.startsWith('/__') || e.url.pathname.startsWith('/api') || e.url.pathname.startsWith('/_nuxt')) {
     // Search engines can index JSON. A non-indexable site sends noindex on these paths too.
     const { header, robotsDisabledValue } = useRuntimeConfigNuxtRobots(e)
-    const siteIndexable = getSiteRobotConfig(e).indexable
     // a page under one of these prefixes (e.g. /apiary) can still call useRobotsRule()
-    e.context.robotsSiteIndexable = siteIndexable
-    if (header && !siteIndexable)
+    e.context.robotsSiteIndexableOverride = getSiteIndexableOverride(e)
+    if (header && !getSiteRobotConfig(e).indexable)
       e.res.headers.set('X-Robots-Tag', robotsDisabledValue)
     return
   }
@@ -23,8 +22,8 @@ export default defineEventHandler(async (e) => {
       e.res.headers.set('X-Robots-Tag', robotConfig.rule)
     }
     e.context.robots = robotConfig
-    // the site-level decision, so useRobotsRule() can't override it
-    e.context.robotsSiteIndexable = getSiteRobotConfig(e).indexable
+    // a preview or a wildcard `Disallow: /`, which useRobotsRule() can't see in Site Config
+    e.context.robotsSiteIndexableOverride = getSiteIndexableOverride(e)
 
     // also compute production config for devtools
     if (import.meta.dev) {

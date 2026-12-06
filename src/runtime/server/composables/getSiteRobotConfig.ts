@@ -15,6 +15,18 @@ export function isMockProductionEnv(e: RequestEvent): boolean {
   return String(value) === 'true' || value === ''
 }
 
+/**
+ * The site decision when it doesn't come from Site Config: `false` for a wildcard `Disallow: /`,
+ * `true` for a production preview. Otherwise `undefined`, and Site Config decides.
+ */
+export function getSiteIndexableOverride(e: RequestEvent): boolean | undefined {
+  const { groups } = useRuntimeConfigNuxtRobots(e)
+  if ((groups as ParsedRobotsTxt['groups']).some(g => g.userAgent.includes('*') && g.disallow.includes('/')))
+    return false
+  if (isMockProductionEnv(e))
+    return true
+}
+
 export function getSiteRobotConfig(e: RequestEvent): { indexable: boolean, hints: string[] } {
 // move towards deprecating indexable
   const hints: string[] = []
