@@ -67,6 +67,7 @@ describe('robotsTxtValidator', () => {
             '',
             'invalid-cat=y',
             'train-ai=maybe',
+            'constructor=y',
           ],
         },
       ],
@@ -78,6 +79,7 @@ describe('robotsTxtValidator', () => {
         "Content-Usage rule cannot be empty.",
         "Content-Usage category "invalid-cat" is invalid. Valid categories: train-ai, ai-use, search.",
         "Content-Usage value "maybe" for "train-ai" is invalid. Valid values: y, n.",
+        "Content-Usage category "constructor" is invalid. Valid categories: train-ai, ai-use, search.",
       ]
     `)
   })

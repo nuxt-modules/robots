@@ -197,12 +197,12 @@ export function parseRobotsTxt(s: string): ParsedRobotsTxt {
  */
 const CONTENT_USAGE_CATEGORIES = ['train-ai', 'ai-use', 'search']
 /** Categories that earlier drafts defined. Compliant crawlers ignore them, so they warn instead of fail. */
-const CONTENT_USAGE_REMOVED_CATEGORIES: Record<string, string> = {
-  'bots': `Valid categories: ${CONTENT_USAGE_CATEGORIES.join(', ')}.`,
-  'ai-output': 'Use "ai-use" instead.',
-}
+const CONTENT_USAGE_REMOVED_CATEGORIES = new Map<string, string>([
+  ['bots', `Valid categories: ${CONTENT_USAGE_CATEGORIES.join(', ')}.`],
+  ['ai-output', 'Use "ai-use" instead.'],
+])
 
-function validateContentPreferenceRules(rules: string[], directiveName: string, validCategories: string[], validValues: string[], example: string, errors: string[], warnings: string[] = [], removedCategories: Record<string, string> = {}) {
+function validateContentPreferenceRules(rules: string[], directiveName: string, validCategories: string[], validValues: string[], example: string, errors: string[], warnings: string[] = [], removedCategories = new Map<string, string>()) {
   rules.forEach((rule) => {
     if (rule === '') {
       errors.push(`${directiveName} rule cannot be empty.`)
@@ -215,7 +215,7 @@ function validateContentPreferenceRules(rules: string[], directiveName: string, 
     const validatePreferences = (preferences: string[]) => {
       preferences.forEach((pref) => {
         const [category, value] = pref.split('=').map(s => s.trim())
-        const removed = removedCategories[category || '']
+        const removed = removedCategories.get(category || '')
         if (removed) {
           warnings.push(`${directiveName} category "${category}" is no longer in the IETF vocabulary. Crawlers ignore it. ${removed}`)
         }
