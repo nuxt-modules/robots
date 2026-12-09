@@ -24,6 +24,14 @@ export interface RobotDirectives {
   'none': boolean
   /** Allows all indexing and following (equivalent to index, follow) */
   'all': boolean
+  /** Prevents a text snippet or video preview in search results */
+  'nosnippet': boolean
+  /** Allows indexing of the page content when it is embedded in another page with an iframe, even with `noindex` */
+  'indexifembedded': boolean
+  /** Prevents search engines from offering a translation of the page in search results */
+  'notranslate': boolean
+  /** Prevents search engines from indexing images on the page */
+  'noimageindex': boolean
   /** Non-standard: Requests AI crawlers not to use content for training */
   'noai': boolean
   /** Non-standard: Requests AI crawlers not to use images for training */
@@ -34,6 +42,8 @@ export interface RobotDirectives {
   'max-snippet': number
   /** Controls the maximum video preview length in seconds (-1 for no limit) */
   'max-video-preview': number
+  /** Removes the page from search results after this date, in a format such as ISO 8601 (`2027-01-01`) */
+  'unavailable_after': string
 }
 
 /**
