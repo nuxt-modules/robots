@@ -450,7 +450,9 @@ export default defineNuxtModule<ModuleOptions>({
         const path = relative(nuxt.options.rootDir, usingRobotsTxtPath)
         logger.debug(`A robots.txt file was found at \`./${path}\`, merging config.`)
         const parsedRobotsTxt = parseRobotsTxt(robotsTxt)
-        const { errors } = validateRobots(parsedRobotsTxt)
+        const { errors, warnings } = validateRobots(parsedRobotsTxt)
+        for (const warning of warnings)
+          logger.warn(`\`./${path}\`: ${warning}`)
         if (errors.length > 0) {
           logger.error(`The \`./${path}\` file contains errors:`)
           for (const error of errors)

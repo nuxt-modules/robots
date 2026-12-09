@@ -191,7 +191,18 @@ export function parseRobotsTxt(s: string): ParsedRobotsTxt {
   }
 }
 
-function validateContentPreferenceRules(rules: string[], directiveName: string, validCategories: string[], validValues: string[], example: string, errors: string[]) {
+/**
+ * Content-Usage categories from the IETF aipref vocabulary.
+ * @see https://datatracker.ietf.org/doc/draft-ietf-aipref-vocab/08/
+ */
+const CONTENT_USAGE_CATEGORIES = ['train-ai', 'ai-use', 'search']
+/** Categories that earlier drafts defined. Compliant crawlers ignore them, so they warn instead of fail. */
+const CONTENT_USAGE_REMOVED_CATEGORIES: Record<string, string> = {
+  'bots': `Valid categories: ${CONTENT_USAGE_CATEGORIES.join(', ')}.`,
+  'ai-output': 'Use "ai-use" instead.',
+}
+
+function validateContentPreferenceRules(rules: string[], directiveName: string, validCategories: string[], validValues: string[], example: string, errors: string[], warnings: string[] = [], removedCategories: Record<string, string> = {}) {
   rules.forEach((rule) => {
     if (rule === '') {
       errors.push(`${directiveName} rule cannot be empty.`)
@@ -204,7 +215,11 @@ function validateContentPreferenceRules(rules: string[], directiveName: string, 
     const validatePreferences = (preferences: string[]) => {
       preferences.forEach((pref) => {
         const [category, value] = pref.split('=').map(s => s.trim())
-        if (!validCategories.includes(category || '')) {
+        const removed = removedCategories[category || '']
+        if (removed) {
+          warnings.push(`${directiveName} category "${category}" is no longer in the IETF vocabulary. Crawlers ignore it. ${removed}`)
+        }
+        else if (!validCategories.includes(category || '')) {
           errors.push(`${directiveName} category "${category}" is invalid. Valid categories: ${validCategories.join(', ')}.`)
         }
         if (!validValues.includes(value || '')) {
@@ -276,7 +291,7 @@ function validateGroupRules(group: ParsedRobotsTxt['groups'][number], errors: st
   })
 
   if (group.contentUsage) {
-    validateContentPreferenceRules(group.contentUsage, 'Content-Usage', ['bots', 'train-ai', 'ai-output', 'search'], ['y', 'n'], 'train-ai=n', errors)
+    validateContentPreferenceRules(group.contentUsage, 'Content-Usage', CONTENT_USAGE_CATEGORIES, ['y', 'n'], 'train-ai=n', errors, warnings, CONTENT_USAGE_REMOVED_CATEGORIES)
   }
 
   if (group.contentSignal) {

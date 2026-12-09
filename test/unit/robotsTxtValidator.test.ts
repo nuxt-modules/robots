@@ -60,7 +60,7 @@ describe('robotsTxtValidator', () => {
           disallow: [],
           userAgent: ['*'],
           contentUsage: [
-            'bots=y',
+            'ai-use=y',
             '/public/ train-ai=y',
             'invalid-preference',
             'invalid-path train-ai=n',
@@ -76,8 +76,58 @@ describe('robotsTxtValidator', () => {
         "Content-Usage rule "invalid-preference" must contain a preference assignment (e.g., "train-ai=n").",
         "Content-Usage path "invalid-path" must start with a \`/\`.",
         "Content-Usage rule cannot be empty.",
-        "Content-Usage category "invalid-cat" is invalid. Valid categories: bots, train-ai, ai-output, search.",
+        "Content-Usage category "invalid-cat" is invalid. Valid categories: train-ai, ai-use, search.",
         "Content-Usage value "maybe" for "train-ai" is invalid. Valid values: y, n.",
+      ]
+    `)
+  })
+
+  // https://datatracker.ietf.org/doc/draft-ietf-aipref-vocab/08/
+  it('content-usage accepts the aipref vocabulary', () => {
+    const { errors, warnings } = validateRobots({
+      errors: [],
+      warnings: [],
+      sitemaps: [],
+      groups: [
+        {
+          allow: ['/'],
+          comment: [],
+          disallow: [],
+          userAgent: ['*'],
+          contentUsage: [
+            'ai-use=n, train-ai=n',
+            '/docs/ search=y',
+          ],
+        },
+      ],
+    })
+    expect(errors).toEqual([])
+    expect(warnings).toEqual([])
+  })
+
+  it('content-usage warns on removed categories', () => {
+    const { errors, warnings } = validateRobots({
+      errors: [],
+      warnings: [],
+      sitemaps: [],
+      groups: [
+        {
+          allow: ['/'],
+          comment: [],
+          disallow: [],
+          userAgent: ['*'],
+          contentUsage: [
+            'bots=y, train-ai=n',
+            '/blog/ ai-output=n',
+          ],
+        },
+      ],
+    })
+    expect(errors).toEqual([])
+    expect(warnings).toMatchInlineSnapshot(`
+      [
+        "Content-Usage category "bots" is no longer in the IETF vocabulary. Crawlers ignore it. Valid categories: train-ai, ai-use, search.",
+        "Content-Usage category "ai-output" is no longer in the IETF vocabulary. Crawlers ignore it. Use "ai-use" instead.",
       ]
     `)
   })
@@ -129,7 +179,7 @@ describe('robotsTxtValidator', () => {
           contentUsage: [
             'search=y, train-ai=y', // space after comma - should be valid
             'search=y,train-ai=n', // no space - should be valid
-            'bots=y, ai-output=n, search=y', // multiple with spaces
+            'ai-use=y, train-ai=n, search=y', // multiple with spaces
           ],
         },
       ],
