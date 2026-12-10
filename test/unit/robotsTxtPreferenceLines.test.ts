@@ -1,5 +1,6 @@
+import type { RobotsGroupResolved } from '../../src/runtime/types'
 import { describe, expect, it } from 'vitest'
-import { generateRobotsTxt, matchRobotsTxtRule, parseRobotsTxt, validateRobots, wildcardBlocksAllPaths } from '../../src/runtime/util'
+import { generateRobotsTxt, matchPathToRule, matchRobotsTxtRule, normalizeGroup, parseRobotsTxt, validateRobots, wildcardBlocksAllPaths } from '../../src/runtime/util'
 
 describe('robots.txt AI preference lines', () => {
   it('writes a preference line under its user-agent line, not after the next agent', () => {
@@ -77,7 +78,7 @@ Disallow: /
     expect(generateRobotsTxt(parsed)).toBe('User-agent: *\nContent-Usage: train-ai=n\n')
   })
 
-  it('keeps a last group with only AI preference lines, and warns that it has no crawl rules', () => {
+  it('keeps a last group with only AI preference lines, and gives it the "*" rules', () => {
     const parsed = validateRobots(parseRobotsTxt(`User-agent: *
 Disallow: /admin
 
@@ -86,12 +87,13 @@ Content-Signal: ai-train=no
 `))
     expect(parsed.errors).toEqual([])
     expect(parsed.warnings).toEqual([
-      'Group "ClaudeBot" has only AI preference lines. It has no Allow or Disallow rules, so these user agents do not follow the "*" rules.',
+      'Group "ClaudeBot" has only AI preference lines. These user agents follow the "*" Allow and Disallow rules, unless another group with rules names them.',
     ])
     expect(generateRobotsTxt(parsed)).toBe(`User-agent: *
 Disallow: /admin
 
 User-agent: ClaudeBot
+Disallow: /admin
 Content-Signal: ai-train=no
 `)
   })
@@ -115,5 +117,138 @@ Content-Usage: train-ai=n
     const parsed = validateRobots(parseRobotsTxt(robotsTxt))
     expect(parsed.groups[0]!.contentUsage).toEqual(['train-ai=n'])
     expect(generateRobotsTxt(parsed)).toBe(robotsTxt)
+  })
+})
+
+// the groups of a merged robots.txt, as the module serves them: normalised, then read back from the runtime config
+function mergedGroups(robotsTxt: string, configGroups: RobotsGroupResolved[] = []): RobotsGroupResolved[] {
+  const parsed = validateRobots(parseRobotsTxt(robotsTxt))
+  return JSON.parse(JSON.stringify([
+    ...configGroups,
+    ...parsed.groups,
+  ].map(normalizeGroup))).map(normalizeGroup)
+}
+
+// how a crawler reads the served robots.txt (RFC 9309 2.2.1): it obeys only the groups naming it,
+// and reads the "*" groups only when no group names it
+function servedAllows(robotsTxt: string, agent: string, path: string): boolean {
+  const groups = parseRobotsTxt(robotsTxt).groups
+  const named = groups.filter(g => g.userAgent.some(ua => ua.toLowerCase() === agent.toLowerCase()))
+  const own = named.length
+    ? named
+    : groups.filter(g => g.userAgent.includes('*'))
+  const rules = own.flatMap(g => normalizeGroup({ ...g, _normalized: false } as RobotsGroupResolved)._rules || [])
+  return matchPathToRule(path, rules)?.allow !== false
+}
+
+describe('robots.txt group with only AI preference lines', () => {
+  const robotsTxt = `User-agent: *
+Disallow: /private
+
+User-agent: ClaudeBot
+Content-Signal: ai-train=no
+`
+
+  it('serves the "*" rules to the agent, as the page decision uses them', () => {
+    const groups = mergedGroups(robotsTxt)
+    const served = generateRobotsTxt({ groups, sitemaps: [] })
+    expect(served).toBe(`User-agent: *
+Disallow: /private
+
+User-agent: ClaudeBot
+Disallow: /private
+Content-Signal: ai-train=no
+`)
+    expect(matchRobotsTxtRule(groups, '/private', 'ClaudeBot/1.0')?.allow).toBe(false)
+    expect(servedAllows(served, 'ClaudeBot', '/private')).toBe(false)
+    expect(servedAllows(served, 'ClaudeBot', '/page')).toBe(true)
+  })
+
+  it('combines the "*" rules of every group, config groups too', () => {
+    const groups = mergedGroups(`User-agent: *
+Disallow: /drafts
+Allow: /drafts/open
+
+User-agent: ClaudeBot
+Content-Signal: ai-train=no
+`, [
+      normalizeGroup({
+        userAgent: ['*'],
+        disallow: ['/private', ''],
+      }),
+    ])
+    const served = generateRobotsTxt({ groups, sitemaps: [] })
+    expect(served).toContain(`User-agent: ClaudeBot
+Allow: /drafts/open
+Disallow: /private
+Disallow: /drafts
+Content-Signal: ai-train=no
+`)
+    for (const path of [
+      '/private',
+      '/drafts',
+      '/drafts/open',
+      '/page',
+    ]) {
+      // the agent reads the same rules as an agent that no group names
+      expect(servedAllows(served, 'ClaudeBot', path)).toBe(servedAllows(served, 'OtherBot', path))
+      expect(servedAllows(served, 'ClaudeBot', path)).toBe(matchRobotsTxtRule(groups, path, 'ClaudeBot/1.0')?.allow !== false)
+    }
+  })
+
+  it('writes no rules when another group with rules names the agent', () => {
+    const groups = mergedGroups(`User-agent: *
+Disallow: /private
+
+User-agent: claudebot
+Disallow: /drafts
+
+User-agent: ClaudeBot
+Content-Signal: ai-train=no
+`)
+    expect(generateRobotsTxt({ groups, sitemaps: [] })).toContain('User-agent: ClaudeBot\nContent-Signal: ai-train=no\n')
+  })
+
+  it('writes no rules when another group with rules names one of its agents', () => {
+    const groups = mergedGroups(`User-agent: *
+Disallow: /private
+
+User-agent: GPTBot
+Disallow: /drafts
+
+User-agent: ClaudeBot
+User-agent: GPTBot
+Content-Signal: ai-train=no
+`)
+    expect(generateRobotsTxt({ groups, sitemaps: [] })).toContain('User-agent: ClaudeBot\nUser-agent: GPTBot\nContent-Signal: ai-train=no\n')
+  })
+
+  it('writes no rules when the "*" groups have none', () => {
+    const groups = mergedGroups(`User-agent: *
+Disallow:
+
+User-agent: ClaudeBot
+Content-Signal: ai-train=no
+`)
+    expect(generateRobotsTxt({ groups, sitemaps: [] })).toContain('User-agent: ClaudeBot\nContent-Signal: ai-train=no\n')
+  })
+
+  it('keeps a config group with only AI preference lines as written', () => {
+    const groups = [
+      normalizeGroup({
+        userAgent: ['*'],
+        disallow: ['/private'],
+      }),
+      normalizeGroup({
+        userAgent: ['ClaudeBot'],
+        contentSignal: ['ai-train=no'],
+      }),
+    ]
+    expect(generateRobotsTxt({ groups, sitemaps: [] })).toBe(`User-agent: *
+Disallow: /private
+
+User-agent: ClaudeBot
+Content-Signal: ai-train=no
+`)
   })
 })

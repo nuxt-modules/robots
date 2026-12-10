@@ -597,8 +597,11 @@ export function validateRobots(robotsTxt: ParsedRobotsTxt) {
   robotsTxt.groups = robotsTxt.groups.filter((group) => {
     if (!group.allow.length && !group.disallow.length && hasPreferenceLines(group)) {
       // AI preference lines are group rules too (draft-ietf-aipref-attach), so keep the group
-      if (!group.userAgent.includes('*'))
-        robotsTxt.warnings.push(`Group "${group.userAgent.join(', ')}" has only AI preference lines. It has no Allow or Disallow rules, so these user agents do not follow the "*" rules.`)
+      if (!group.userAgent.includes('*')) {
+        // RFC 9309 2.2.1: a crawler obeys only the groups naming it, so this group would allow every path
+        group._inheritWildcardRules = true
+        robotsTxt.warnings.push(`Group "${group.userAgent.join(', ')}" has only AI preference lines. These user agents follow the "*" Allow and Disallow rules, unless another group with rules names them.`)
+      }
     }
     else if (!group.allow.length && !group.disallow.length) {
       robotsTxt.errors.push(`Group "${group.userAgent.join(', ')}" has no allow or disallow rules. You must provide one of either.`)
@@ -692,10 +695,40 @@ export function normalizeGroup(group: RobotsGroupInput | RobotsGroupResolved): R
   } as RobotsGroupResolved
 }
 
+function hasCrawlRules(group: RobotsGroupResolved): boolean {
+  return (group.allow || []).some(Boolean) || (group.disallow || []).length > 0
+}
+
+/**
+ * The Allow and Disallow rules to write into a robots.txt group with only AI preference lines.
+ *
+ * A crawler obeys only the groups naming it (RFC 9309 2.2.1), so such a group allows every path.
+ * The page decision gives these agents the `*` rules, so the served group gets the combined `*` rules too.
+ * Nothing is written when another group with rules names one of its agents, as the crawler combines those groups.
+ */
+function inheritedWildcardRules(group: RobotsGroupResolved, groups: RobotsGroupResolved[]): { allow: string[], disallow: string[] } {
+  const none = { allow: [], disallow: [] }
+  if (!group._inheritWildcardRules || hasCrawlRules(group) || group.userAgent.includes('*'))
+    return none
+  const agents = group.userAgent.map(ua => ua.toLowerCase())
+  if (groups.some(g => g !== group && hasCrawlRules(g) && g.userAgent.some(ua => agents.includes(ua.toLowerCase()))))
+    return none
+  const wildcard = groups.filter(g => g.userAgent.includes('*'))
+  return {
+    allow: [
+      ...new Set(wildcard.flatMap(g => g.allow || []).filter(Boolean)),
+    ],
+    disallow: [
+      ...new Set(wildcard.flatMap(g => g.disallow || []).filter(Boolean)),
+    ],
+  }
+}
+
 export function generateRobotsTxt({ groups, sitemaps }: { groups: RobotsGroupResolved[], sitemaps: string[] }): string {
   // iterate over the groups
   const lines: string[] = []
   for (const group of groups) {
+    const inherited = inheritedWildcardRules(group, groups)
     // add the comments
     for (const comment of group.comment || [])
       lines.push(`# ${comment}`)
@@ -710,11 +743,17 @@ export function generateRobotsTxt({ groups, sitemaps }: { groups: RobotsGroupRes
     })
 
     // add the allow rules
-    for (const allow of group.allow || [])
+    for (const allow of [
+      ...(group.allow || []),
+      ...inherited.allow,
+    ])
       lines.push(`Allow: ${allow}`)
 
     // add the disallow rules
-    for (const disallow of group.disallow || [])
+    for (const disallow of [
+      ...(group.disallow || []),
+      ...inherited.disallow,
+    ])
       lines.push(`Disallow: ${disallow}`)
 
     // yandex only (see https://yandex.com/support/webmaster/robot-workings/clean-param.html)
