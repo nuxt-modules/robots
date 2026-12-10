@@ -46,7 +46,12 @@ export function useRobotsRule(rule?: ReactiveRobotsValue) {
     let finalRule: string
     const robotsConfig = config['nuxt-robots'] as any
     const site = event.context.siteConfig?.get()
-    const siteIndexable = !site || (typeof site.indexable === 'undefined' ? site.env === 'production' : String(site.indexable) === 'true')
+    const siteConfigIndexable = !site || (typeof site.indexable === 'undefined'
+      ? site.env === 'production'
+      : String(site.indexable) === 'true')
+    // A preview or a wildcard `Disallow: /` wins. Otherwise read Site Config now, so an opt-out
+    // set after the server middleware (e.g. per tenant) still applies.
+    const siteIndexable = event.context.robotsSiteIndexableOverride ?? siteConfigIndexable
 
     // A non-indexable site keeps the disabled rule, whatever the page asks for
     if (!siteIndexable) {

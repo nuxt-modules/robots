@@ -34,6 +34,7 @@ export {}
   const nitroTypes = renderNitroTypeAugmentations(nitroCompatibility, {
     eventContext: `robots?: RobotsContext
 robotsProduction?: RobotsContext
+robotsSiteIndexableOverride?: boolean
 robotsMetaRendered?: true`,
     nitroInterfaces: {
       NitroApp: `_robots: {

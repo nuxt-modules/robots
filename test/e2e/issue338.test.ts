@@ -15,6 +15,11 @@ async function hostFetch(path: string, host: string): Promise<Response> {
   })
 }
 describe('issue 338 production indexing', () => {
+  it.each(['/', '/directives', '/custom'])('keeps a site opt-out set after the middleware at %s', async (path) => {
+    const response = await fetch(`${path}?siteIndexable=false`)
+    expect(response.headers.get('x-robots-tag')).toBe('noindex, nofollow')
+    expect(await response.text()).toContain('<meta name="robots" content="noindex, nofollow">')
+  })
   it.each(['/hidden', '/users/123', '/users/456?foo=1'])('applies page metadata at %s', async (path) => {
     expect((await fetch(path)).headers.get('x-robots-tag')).toBe('noindex, nofollow')
   })
