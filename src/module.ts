@@ -7,11 +7,11 @@ import { relative } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import {
   addImports,
+  addNitroPlugin,
   addPlugin,
   addPrerenderRoutes,
   addServerHandler,
   addServerImports,
-  addServerPlugin,
   addServerTemplate,
   createResolver,
   defineNuxtModule,
@@ -708,12 +708,11 @@ export default defineNuxtModule<ModuleOptions>({
       middleware: true,
       handler: resolve('./runtime/server/middleware/injectContext'),
     })
-    addServerPlugin(resolve('./runtime/server/plugins/initContext'))
-    if (!isNitro3)
-      addServerPlugin(resolve('./runtime/server/plugins/content-signal'))
-    // Nitro 3 merges middleware headers after rendering. Apply the final rule after that merge.
-    if (isNitro3) {
-      addServerPlugin(addServerTemplate({
+    addNitroPlugin(resolve('./runtime/server/plugins/initContext'))
+    addNitroPlugin({
+      nitro2: resolve('./runtime/server/plugins/content-signal'),
+      // Nitro 3 merges middleware headers after rendering. Apply the final rule after that merge.
+      nitro3: addServerTemplate({
         filename: `${nuxt.options.buildDir}/robots-header.mjs`,
         getContents: () => `
 import { defineNitroPlugin } from '#nuxtseo/nitro'
@@ -729,8 +728,8 @@ export default defineNitroPlugin((nitroApp) => {
   })
 })
 `,
-      }).filename)
-    }
+      }).filename,
+    })
 
     if (config.debug || nuxt.options.dev) {
       addServerHandler({
