@@ -37,4 +37,28 @@ Disallow: /x
     expect(parsed.errors).toEqual(['L0: Unknown directive crawl-delay '])
     expect(generateRobotsTxt(parsed)).not.toContain('Crawl-delay')
   })
+
+  it('keeps a record in a group without rules for that group only', () => {
+    const robotsTxt = `User-agent: dotbot
+Crawl-delay: 10
+
+User-agent: *
+Disallow: /admin
+`
+    const parsed = validateRobots(parseRobotsTxt(robotsTxt))
+    expect(parsed.errors).toEqual([])
+    expect(generateRobotsTxt(parsed)).toBe(robotsTxt)
+  })
+
+  it('keeps a record in the last group when that group has no rules', () => {
+    const robotsTxt = `User-agent: *
+Disallow: /admin
+
+User-agent: dotbot
+Crawl-delay: 10
+`
+    const parsed = validateRobots(parseRobotsTxt(robotsTxt))
+    expect(parsed.errors).toEqual([])
+    expect(generateRobotsTxt(parsed)).toBe(robotsTxt)
+  })
 })

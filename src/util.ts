@@ -184,6 +184,8 @@ export function parseRobotsTxt(s: string): ParsedRobotsTxt {
         if (currentGroup.userAgent.length) {
           currentGroup.otherRecords = currentGroup.otherRecords || []
           currentGroup.otherRecords.push(`${line.substring(0, sepIndex).trim()}: ${val}`)
+          // the record belongs to this group's agents only, so a later user-agent starts a new group
+          createNewGroup = true
           warnings.push(`L${ln}: Unknown directive ${rule}, kept as is.`)
         }
         else {
@@ -382,7 +384,8 @@ export function matchPathToRule(path: string, _rules: Required<RobotsGroupResolv
 export function validateRobots(robotsTxt: ParsedRobotsTxt) {
   // 1. check that the include / exclude is either empty or starts with a slash OR a wildcard
   robotsTxt.groups = robotsTxt.groups.filter((group) => {
-    if (!group.allow.length && !group.disallow.length) {
+    // a group may hold only records Robots does not interpret, such as Crawl-delay
+    if (!group.allow.length && !group.disallow.length && !group.otherRecords?.length) {
       robotsTxt.errors.push(`Group "${group.userAgent.join(', ')}" has no allow or disallow rules. You must provide one of either.`)
       return false
     }
