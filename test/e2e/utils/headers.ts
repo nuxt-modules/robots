@@ -47,7 +47,9 @@ export function staticAssetHeaders(contents: string, path: string): Headers {
     if (!line.trim() || line.trimStart().startsWith('#'))
       continue
     if (!/^\s/.test(line)) {
-      matches = line.endsWith('*') ? path.startsWith(line.slice(0, -1)) : path === line
+      matches = line.endsWith('*')
+        ? path.startsWith(line.slice(0, -1))
+        : path === line
       continue
     }
     if (!matches)

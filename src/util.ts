@@ -2,7 +2,6 @@ import type { BotCategory, BotName } from './const-bots'
 import type { BotDetectionContext, ParsedRobotsTxt, PatternMapValue, RobotsGroupInput, RobotsGroupResolved, RobotsRouteRuleConfig } from './runtime/types'
 import { createDefu } from 'defu'
 import { withoutLeadingSlash } from 'ufo'
-import { AiBots, NonHelpfulBots } from './const.ts'
 import {
   AI_BOTS,
   AUTOMATION_BOTS,
@@ -15,6 +14,7 @@ import {
   SEO_BOTS,
   SOCIAL_BOTS,
 } from './const-bots.ts'
+import { AiBots, NonHelpfulBots } from './const.ts'
 import { matchDefaultBotTarget } from './generated-bot-matcher.ts'
 
 export * from './const-bots.ts'
@@ -133,13 +133,13 @@ export function parseRobotsTxt(s: string): ParsedRobotsTxt {
             ...currentGroup,
           })
           currentGroup = {
-    comment: [],
-    disallow: [],
-    allow: [],
-    userAgent: [],
-    contentUsage: [],
-    contentSignal: [],
-} as RobotsGroupResolved
+            comment: [],
+            disallow: [],
+            allow: [],
+            userAgent: [],
+            contentUsage: [],
+            contentSignal: [],
+          } as RobotsGroupResolved
           createNewGroup = false
         }
         else if (pendingPreferences.length) {
@@ -567,7 +567,11 @@ export function validateRobots(robotsTxt: ParsedRobotsTxt) {
 }
 
 export function asArray(v: any) {
-  return typeof v === 'undefined' ? [] : (Array.isArray(v) ? v : [v])
+  return typeof v === 'undefined'
+    ? []
+    : (Array.isArray(v)
+        ? v
+        : [v])
 }
 
 /**
@@ -594,12 +598,17 @@ function normalizeContentPreferences(value: any): string[] {
   // If it's an object (ContentUsagePreferences or ContentSignalPreferences)
   if (typeof value === 'object' && !Array.isArray(value)) {
     const str = contentUsageToString(value)
-    return str ? [str] : []
+    return str
+      ? [str]
+      : []
   }
 
   // If it's a single string
-  if (typeof value === 'string')
-    return value ? [value] : []
+  if (typeof value === 'string') {
+    return value
+      ? [value]
+      : []
+  }
 
   return []
 }
@@ -623,18 +632,20 @@ export function normalizeGroup(group: RobotsGroupInput | RobotsGroupResolved): R
   return {
     ...group,
     comment: asArray(group.comment),
-    userAgent: group.userAgent ? asArray(group.userAgent) : ['*'],
+    userAgent: group.userAgent
+      ? asArray(group.userAgent)
+      : ['*'],
     disallow,
     allow,
     contentUsage,
     contentSignal,
     _indexable: !disallow.includes('/'),
     _rules: [
-        ...disallow.filter(Boolean).map(r => ({ pattern: r, allow: false })),
-        ...allow.map(r => ({ pattern: r, allow: true })),
+      ...disallow.filter(Boolean).map(r => ({ pattern: r, allow: false })),
+      ...allow.map(r => ({ pattern: r, allow: true })),
     ],
     _normalized: true,
-} as RobotsGroupResolved
+  } as RobotsGroupResolved
 }
 
 export function generateRobotsTxt({ groups, sitemaps }: { groups: RobotsGroupResolved[], sitemaps: string[] }): string {
@@ -687,9 +698,13 @@ export function generateRobotsTxt({ groups, sitemaps }: { groups: RobotsGroupRes
 
 const merger = createDefu((obj, key, value) => {
   // merge arrays using a set
-  if (Array.isArray(obj[key]) && Array.isArray(value))
+  if (Array.isArray(obj[key]) && Array.isArray(value)) {
     // @ts-expect-error untyped
-    obj[key] = Array.from(new Set([...obj[key], ...value]))
+    obj[key] = Array.from(new Set([
+      ...obj[key],
+      ...value,
+    ]))
+  }
   return obj[key]
 })
 
@@ -732,7 +747,10 @@ export function createPatternMap(): Map<string, PatternMapValue> {
   const patternMap = new Map()
   for (const def of BOT_MAP) {
     for (const bot of def.bots) {
-      const patterns = [bot.pattern, ...(bot.secondaryPatterns || [])]
+      const patterns = [
+        bot.pattern,
+        ...(bot.secondaryPatterns || []),
+      ]
       for (const pattern of patterns) {
         patternMap.set(pattern.toLowerCase(), {
           botName: bot.name as BotName,
@@ -749,7 +767,9 @@ function readUserAgent(headers: Headers | Record<string, string | string[] | und
   if (headers instanceof Headers)
     return headers.get('user-agent') || undefined
   const value = headers['user-agent'] ?? headers[Object.keys(headers).find(key => key.toLowerCase() === 'user-agent') || '']
-  return Array.isArray(value) ? value[0] : value
+  return Array.isArray(value)
+    ? value[0]
+    : value
 }
 
 /**
@@ -778,7 +798,9 @@ export function isBotFromHeaders(
 
   const userAgentLower = userAgent.toLowerCase()
 
-  const defaultBotTarget = patternMap ? undefined : matchDefaultBotTarget(userAgentLower)
+  const defaultBotTarget = patternMap
+    ? undefined
+    : matchDefaultBotTarget(userAgentLower)
   if (typeof defaultBotTarget !== 'undefined') {
     const definition = BOT_MAP[defaultBotTarget >> 8]!
     const bot = definition.bots[defaultBotTarget & 255]!

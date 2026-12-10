@@ -266,8 +266,12 @@ export default defineNuxtModule<ModuleOptions>({
     const logger = useModuleLogger('@nuxt/robots', config, nuxt)
     setupRuntimeAliases({
       namespace: '#robots',
-      app: resolve(config.enabled === false ? './runtime/app/disabled' : config.botDetection ? './runtime/app' : './runtime/app/bot-disabled'),
-      server: resolve(config.enabled === false ? './runtime/server/disabled' : config.botDetection ? './runtime/server' : './runtime/server/bot-disabled'),
+      app: resolve(config.enabled === false
+        ? './runtime/app/disabled'
+        : config.botDetection ? './runtime/app' : './runtime/app/bot-disabled'),
+      server: resolve(config.enabled === false
+        ? './runtime/server/disabled'
+        : config.botDetection ? './runtime/server' : './runtime/server/bot-disabled'),
     }, nuxt)
     nuxt.options.alias['#robots'] = resolve('./runtime')
     if (config.enabled === false) {
@@ -297,7 +301,9 @@ export default defineNuxtModule<ModuleOptions>({
     }
     else if ((nuxt.options.nitro as { noExternals?: boolean | (string | RegExp)[] }).noExternals !== true) {
       const nitro = nuxt.options.nitro as { noExternals?: boolean | (string | RegExp)[] }
-      const inline = Array.isArray(nitro.noExternals) ? nitro.noExternals : []
+      const inline = Array.isArray(nitro.noExternals)
+        ? nitro.noExternals
+        : []
       if (!inline.includes('@nuxtjs/robots'))
         inline.push('@nuxtjs/robots')
       nitro.noExternals = inline
@@ -346,25 +352,37 @@ export default defineNuxtModule<ModuleOptions>({
         if (!hasRobots(pages))
           return 'export const pageMetaMatchers = []'
         // Compile with the app's router so custom, optional and repeatable params keep their semantics.
-        const nuxtEntry = resolveModule('nuxt', { url: pathToFileURL(`${nuxt.options.rootDir}/package.json`) })
+        const nuxtEntry = resolveModule('nuxt', {
+          url: pathToFileURL(`${nuxt.options.rootDir}/package.json`),
+        })
         interface RouteRecord { path: string, name: string, meta: Record<string, unknown>, children?: RouteRecord[], alias?: string | string[] }
         interface Matcher { re: RegExp, record: RouteRecord, parent?: Matcher }
         const { createRouterMatcher } = await importModule<{
           createRouterMatcher: (routes: RouteRecord[], options: { sensitive?: boolean, strict?: boolean, end?: boolean }) => { getRoutes: () => Matcher[] }
-        }>('vue-router', { url: pathToFileURL(nuxtEntry) })
+        }>('vue-router', {
+          url: pathToFileURL(nuxtEntry),
+        })
         let nextName = 0
         const records = (entries: typeof pages): RouteRecord[] => entries.map(page => ({
           path: page.path,
           name: String(nextName++),
           meta: page.meta || {},
           alias: page.alias || [],
-          children: page.children ? records(page.children) : undefined,
+          children: page.children
+            ? records(page.children)
+            : undefined,
         }))
         const { sensitive, strict, end } = nuxt.options.router.options
         const matcher = createRouterMatcher(records(pages), {
-          ...(sensitive === undefined ? {} : { sensitive }),
-          ...(strict === undefined ? {} : { strict }),
-          ...(end === undefined ? {} : { end }),
+          ...(sensitive === undefined
+            ? {}
+            : { sensitive }),
+          ...(strict === undefined
+            ? {}
+            : { strict }),
+          ...(end === undefined
+            ? {}
+            : { end }),
         })
         const pageMetaMatchers = matcher.getRoutes().map((route) => {
           let robots: unknown
@@ -385,7 +403,9 @@ export default defineNuxtModule<ModuleOptions>({
       config.robotsTxt = false
     }
 
-    const resolvedAutoI18n = typeof config.autoI18n === 'boolean' ? false : (config.autoI18n || await resolveI18nConfig())
+    const resolvedAutoI18n = typeof config.autoI18n === 'boolean'
+      ? false
+      : (config.autoI18n || await resolveI18nConfig())
 
     if (config.blockNonSeoBots) {
       // credits to yoast.com/robots.txt
@@ -398,14 +418,20 @@ export default defineNuxtModule<ModuleOptions>({
 
     if (config.blockAiBots) {
       config.groups.push({
-        userAgent: config.blockAiBots === 'training' ? AiTrainingBots : AiBots,
+        userAgent: config.blockAiBots === 'training'
+          ? AiTrainingBots
+          : AiBots,
         comment: ['Block AI Crawlers'],
         disallow: ['/'],
       })
     }
 
-    if (config.metaTag)
-      addPlugin({ mode: 'server', src: resolve('./runtime/app/plugins/robot-meta.server') })
+    if (config.metaTag) {
+      addPlugin({
+        mode: 'server',
+        src: resolve('./runtime/app/plugins/robot-meta.server'),
+      })
+    }
 
     if (config.robotsTxt && config.mergeWithRobotsTxtPath !== false) {
       let usingRobotsTxtPath = ''
@@ -474,7 +500,12 @@ export default defineNuxtModule<ModuleOptions>({
           })
         }
         // merge in with config
-        config.sitemap = [...new Set([...asArray(config.sitemap), ...parsedRobotsTxt.sitemaps])]
+        config.sitemap = [
+          ...new Set([
+            ...asArray(config.sitemap),
+            ...parsedRobotsTxt.sitemaps,
+          ]),
+        ]
         const movedRobotsTxtPath = resolve(nuxt.options.rootDir, nuxt.options.dir.public, '_robots.txt')
         // never replace a different `_robots.txt`, the user would lose its rules
         if (usingRobotsTxtPath === publicRobotsTxtPath && existsSync(movedRobotsTxtPath) && readFileSync(movedRobotsTxtPath, 'utf-8') !== robotsTxt) {
@@ -540,20 +571,32 @@ export default defineNuxtModule<ModuleOptions>({
       const existingGroup = (config.groups as RobotsGroupResolved[]).find(stack => stack.userAgent.length === 1 && stack.userAgent[0] === '*')
       if (existingGroup) {
         // we'll just add the disallow, allow to the existing stack
-        existingGroup.disallow = [...new Set([...(existingGroup.disallow || []), ...config.disallow])]
+        existingGroup.disallow = [
+          ...new Set([
+            ...(existingGroup.disallow || []),
+            ...config.disallow,
+          ]),
+        ]
         if (existingGroup.disallow.length > 1) {
           // remove any empty disallows
           existingGroup.disallow = existingGroup.disallow.filter(disallow => disallow !== '')
         }
-        existingGroup.allow = [...new Set([...(existingGroup.allow || []), ...config.allow])]
+        existingGroup.allow = [
+          ...new Set([
+            ...(existingGroup.allow || []),
+            ...config.allow,
+          ]),
+        ]
       }
       else {
         // otherwise make a new stack
         config.groups.unshift({
-    userAgent: ['*'],
-    disallow: config.disallow.length > 0 ? config.disallow : [''],
-    allow: config.allow,
-} as RobotsGroupResolved)
+          userAgent: ['*'],
+          disallow: config.disallow.length > 0
+            ? config.disallow
+            : [''],
+          allow: config.allow,
+        } as RobotsGroupResolved)
       }
 
       // @ts-expect-error runtime type
@@ -565,14 +608,19 @@ export default defineNuxtModule<ModuleOptions>({
 
       // convert robot routeRules to header routeRules for static hosting
       if (config.header) {
-        const noIndexPaths = [withoutTrailingSlash(nuxt.options.app.buildAssetsDir), `${nuxt.options.app.buildAssetsDir}**`]
+        const noIndexPaths = [
+          withoutTrailingSlash(nuxt.options.app.buildAssetsDir),
+          `${nuxt.options.app.buildAssetsDir}**`,
+        ]
         for (const path of noIndexPaths) {
           extendRouteRules(path, { robots: 'noindex' }, { override: true })
         }
         const headerRules = resolveRobotsHeaderRules({
           routeRules: nuxt.options.routeRules || {},
-          indexable: (typeof useSiteConfig().indexable !== 'undefined' ? String(useSiteConfig().indexable) === 'true' : useSiteConfig().env === 'production')
-            && !wildcardBlocksAllPaths(config.groups),
+          indexable: (typeof useSiteConfig().indexable !== 'undefined'
+            ? String(useSiteConfig().indexable) === 'true'
+            : useSiteConfig().env === 'production')
+          && !wildcardBlocksAllPaths(config.groups),
           robotsEnabledValue: config.robotsEnabledValue,
           robotsDisabledValue: config.robotsDisabledValue,
           buildAssetsDir: nuxt.options.app.buildAssetsDir,
@@ -594,7 +642,9 @@ export default defineNuxtModule<ModuleOptions>({
         Object.entries(nuxt.options.routeRules || {}).forEach(([route, rules]) => {
           if (!rules || route === withoutTrailingSlash(nuxt.options.app.buildAssetsDir) || route === `${nuxt.options.app.buildAssetsDir}**`)
             return
-          const url = route.split('/').map(segment => segment.startsWith(':') ? '*' : segment).join('/')
+          const url = route.split('/').map(segment => segment.startsWith(':')
+            ? '*'
+            : segment).join('/')
           const robotsRule = normaliseRobotsRouteRule(rules)
           if (robotsRule && !robotsRule.allow) {
             // single * is supported but ignored
@@ -604,8 +654,14 @@ export default defineNuxtModule<ModuleOptions>({
       }
       // merge into first group with wildcard user agent
       const firstGroup = (config.groups as RobotsGroupResolved[]).find(group => group.userAgent.includes('*'))
-      if (firstGroup)
-        firstGroup.disallow = [...new Set([...(firstGroup.disallow || []), ...extraDisallows])]
+      if (firstGroup) {
+        firstGroup.disallow = [
+          ...new Set([
+            ...(firstGroup.disallow || []),
+            ...extraDisallows,
+          ]),
+        ]
+      }
 
       if (resolvedAutoI18n && resolvedAutoI18n.locales && resolvedAutoI18n.strategy !== 'no_prefix') {
         const i18n = resolvedAutoI18n as any
@@ -642,7 +698,9 @@ export default defineNuxtModule<ModuleOptions>({
         credits: config.credits,
         sitemap: config.sitemap,
         header: config.header,
-        contentSignalHeader: config.header && config.contentSignalHeader === true ? resolveContentSignalHeader(groups) : undefined,
+        contentSignalHeader: config.header && config.contentSignalHeader === true
+          ? resolveContentSignalHeader(groups)
+          : undefined,
         robotsEnabledValue: config.robotsEnabledValue,
         robotsDisabledValue: config.robotsDisabledValue,
         cacheControl: config.cacheControl ?? 'max-age=14400, must-revalidate',
@@ -667,7 +725,9 @@ export default defineNuxtModule<ModuleOptions>({
         const policy = (nitro.options.runtimeConfig['nuxt-robots'] as unknown as NuxtRobotsRuntimeConfig).contentSignalHeader
         if (!policy)
           return
-        const base = nitro.options.baseURL === '/' ? '' : withoutTrailingSlash(nitro.options.baseURL || '')
+        const base = nitro.options.baseURL === '/'
+          ? ''
+          : withoutTrailingSlash(nitro.options.baseURL || '')
         // Cloudflare reads headers at the asset root, above an application's base directory.
         const assetRoot = String(nitro.options.preset).includes('pages')
           ? nitro.options.output.dir
@@ -680,9 +740,14 @@ export default defineNuxtModule<ModuleOptions>({
           throw error
         })
         const original = await readHeaders(path)
-        const nested = publicPath === path ? '' : await readHeaders(publicPath)
+        const nested = publicPath === path
+          ? ''
+          : await readHeaders(publicPath)
         // Only import policy directives from outside the asset root.
-        const contents = [original, pickContentSignalHeaderRules(nested)].filter(Boolean).join('\n\n')
+        const contents = [
+          original,
+          pickContentSignalHeaderRules(nested),
+        ].filter(Boolean).join('\n\n')
         const pattern = `${base}/*`
         const merged = mergeContentSignalHeaders(contents, pattern, policy, null)
         if (countStaticHeaderRules(contents) <= 100 && countStaticHeaderRules(merged) > 100)
@@ -760,8 +825,19 @@ export default defineNitroPlugin((nitroApp) => {
     if (nuxt.options.dev)
       setupDevToolsUI(config, resolve)
 
-    addServerImports([{ name: 'useRuntimeConfigNuxtRobots', from: resolve('./runtime/server/composables/useRuntimeConfigNuxtRobots') }])
-    addServerImports(['getPathRobotConfig', 'getSiteRobotConfig', 'getBotDetection', 'isBot', 'getBotInfo']
+    addServerImports([
+      {
+        name: 'useRuntimeConfigNuxtRobots',
+        from: resolve('./runtime/server/composables/useRuntimeConfigNuxtRobots'),
+      },
+    ])
+    addServerImports([
+      'getPathRobotConfig',
+      'getSiteRobotConfig',
+      'getBotDetection',
+      'isBot',
+      'getBotInfo',
+    ]
       .map(name => ({ name, from: '#robots/server' })))
   },
 })

@@ -19,6 +19,9 @@ describe('x-robots-tag when the site is non-indexable at runtime only', () => {
   it('sends one noindex header on every response the server renders', async () => {
     const paths = ['/', '/api/dynamic', '/robots.txt']
     const headers = Object.fromEntries(await Promise.all(paths.map(async path => [path, await fetchRobotsHeaders(path)])))
-    expect(headers).toEqual(Object.fromEntries(paths.map(path => [path, ['noindex, nofollow']])))
+    expect(headers).toEqual(Object.fromEntries(paths.map(path => [
+      path,
+      ['noindex, nofollow'],
+    ])))
   })
 })

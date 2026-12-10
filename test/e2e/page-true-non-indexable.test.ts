@@ -3,7 +3,14 @@ import { fetch, setup } from '@nuxt/test-utils'
 import { describe, expect, it } from 'vitest'
 
 const { resolve } = createResolver(import.meta.url)
-await setup({ rootDir: resolve('../fixtures/issue338'), dev: false, build: true, nuxtConfig: { site: { env: 'staging' } } })
+await setup({
+  rootDir: resolve('../fixtures/issue338'),
+  dev: false,
+  build: true,
+  nuxtConfig: {
+    site: { env: 'staging' },
+  },
+})
 describe('page rules on a staging site', () => {
   it.each(['/', '/directives', '/custom'])('keeps the globally disabled header and meta at %s', async (path) => {
     const response = await fetch(path)

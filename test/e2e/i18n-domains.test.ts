@@ -13,8 +13,16 @@ await setup({
       multiDomainLocales: true,
       strategy: 'prefix_except_default',
       locales: [
-        { code: 'en', domains: ['en.example', 'de.example'], defaultForDomains: ['en.example'] },
-        { code: 'de', domains: ['de.example'], defaultForDomains: ['de.example'] },
+        {
+          code: 'en',
+          domains: ['en.example', 'de.example'],
+          defaultForDomains: ['en.example'],
+        },
+        {
+          code: 'de',
+          domains: ['de.example'],
+          defaultForDomains: ['de.example'],
+        },
         { code: 'fr' },
       ],
       pages: {
@@ -31,8 +39,15 @@ await setup({
 describe('multi-domain rules', () => {
   it('serves all valid translated rules on each host', async () => {
     for (const host of ['en.example', 'de.example']) {
-      const rules = (await $fetch<string>('/robots.txt', { headers: { host } })).split('\n')
-      for (const path of ['/private', '/en/private', '/privat', '/fr/prive']) {
+      const rules = (await $fetch<string>('/robots.txt', {
+        headers: { host },
+      })).split('\n')
+      for (const path of [
+        '/private',
+        '/en/private',
+        '/privat',
+        '/fr/prive',
+      ]) {
         expect(rules).toContain(`Allow: ${path}`)
         expect(rules).toContain(`Disallow: ${path}`)
       }

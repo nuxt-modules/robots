@@ -20,7 +20,10 @@ function collectPatterns(definitions: readonly BotCategoryDefinition[]): Pattern
   const patterns = new Map<string, PatternEntry>()
   for (const [definitionIndex, definition] of definitions.entries()) {
     for (const [botIndex, bot] of definition.bots.entries()) {
-      for (const sourcePattern of [bot.pattern, ...(bot.secondaryPatterns || [])]) {
+      for (const sourcePattern of [
+        bot.pattern,
+        ...(bot.secondaryPatterns || []),
+      ]) {
         const pattern = sourcePattern.toLowerCase()
         patterns.set(pattern, {
           botIndex,
@@ -30,7 +33,9 @@ function collectPatterns(definitions: readonly BotCategoryDefinition[]): Pattern
       }
     }
   }
-  return [...patterns.values()]
+  return [
+    ...patterns.values(),
+  ]
 }
 
 function escapeRegExpPattern(value: string): string {

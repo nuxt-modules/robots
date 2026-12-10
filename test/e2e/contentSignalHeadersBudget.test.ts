@@ -5,7 +5,11 @@ import { readHeadersFile } from './utils/headers'
 
 const { resolve } = createResolver(import.meta.url)
 
-await setup({ rootDir: resolve('../fixtures/content-signal-budget'), build: true, server: false })
+await setup({
+  rootDir: resolve('../fixtures/content-signal-budget'),
+  build: true,
+  server: false,
+})
 
 describe('content-Signal header budget', () => {
   it('allows a later compiler to trim optional rules before checking the final budget', () => {

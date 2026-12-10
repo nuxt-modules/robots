@@ -13,7 +13,9 @@ await setup({
   nuxtConfig: {
     nitro: { preset: 'cloudflare-module' },
     routeRules: {
-      '/': { headers: { 'x-robots-tag': 'noindex, nofollow' } },
+      '/': {
+        headers: { 'x-robots-tag': 'noindex, nofollow' },
+      },
     },
   },
 })

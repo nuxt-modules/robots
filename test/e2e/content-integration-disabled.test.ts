@@ -5,7 +5,11 @@ import { beforeAll, describe, expect, it } from 'vitest'
 const { resolve } = createResolver(import.meta.url)
 // Load the enabled integration first to catch reuse of its parsed frontmatter.
 beforeAll(async () => {
-  const nuxt = await loadNuxt({ cwd: resolve('../fixtures/content-v3'), dev: false, ready: true })
+  const nuxt = await loadNuxt({
+    cwd: resolve('../fixtures/content-v3'),
+    dev: false,
+    ready: true,
+  })
   await nuxt.close()
 })
 await setup({

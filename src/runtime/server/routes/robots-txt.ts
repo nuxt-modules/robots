@@ -28,11 +28,15 @@ export default defineEventHandler(async (e) => {
   if (indexable) {
     robotsTxtCtx = await resolveRobotsTxtContext(e)
     // normalise
-    robotsTxtCtx.sitemaps = [...new Set(
-      asArray(robotsTxtCtx.sitemaps)
+    robotsTxtCtx.sitemaps = [
+      ...new Set(
+        asArray(robotsTxtCtx.sitemaps)
         // validate sitemaps are absolute
-        .map(s => !s.startsWith('http') ? withSiteUrl(e, s, { withBase: true, absolute: true }) : s),
-    )]
+          .map(s => !s.startsWith('http')
+            ? withSiteUrl(e, s, { withBase: true, absolute: true })
+            : s),
+      ),
+    ]
   }
   let robotsTxt: string = generateRobotsTxt(robotsTxtCtx)
   if (import.meta.dev && hints.length) {
@@ -54,7 +58,9 @@ export default defineEventHandler(async (e) => {
   }
 
   e.res.headers.set('Content-Type', 'text/plain; charset=utf-8')
-  e.res.headers.set('Cache-Control', (import.meta.dev || import.meta.test || !cacheControl) ? 'no-store' : cacheControl)
+  e.res.headers.set('Cache-Control', (import.meta.dev || import.meta.test || !cacheControl)
+    ? 'no-store'
+    : cacheControl)
   const hookCtx: HookRobotsTxtContext<typeof e> = { robotsTxt, e }
   await nitroApp.hooks.callHook('robots:robots-txt', hookCtx)
   return hookCtx.robotsTxt

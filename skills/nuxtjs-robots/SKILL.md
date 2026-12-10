@@ -53,7 +53,9 @@ export default defineNuxtConfig({
   routeRules: {
     '/admin/**': { robots: false }, // robotsDisabledValue: noindex, nofollow
     '/tags/**': { robots: 'noindex, follow' },
-    '/docs/**': { robots: { 'index': true, 'max-snippet': 120 } },
+    '/docs/**': {
+      robots: { 'index': true, 'max-snippet': 120 }
+    },
   },
 })
 ```
@@ -99,7 +101,11 @@ export default defineNuxtConfig({
     sitemap: '/sitemap.xml', // made absolute with site.url
     blockAiBots: 'training', // Training opt-out. Use true to also block AI search and user fetches.
     groups: [
-      { userAgent: ['Googlebot'], disallow: ['/private'], comment: ['Google only'] },
+      {
+        userAgent: ['Googlebot'],
+        disallow: ['/private'],
+        comment: ['Google only']
+      },
     ],
   },
 })

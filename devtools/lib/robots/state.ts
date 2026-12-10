@@ -42,7 +42,9 @@ export async function refreshSources() {
 export async function refreshPathDebug() {
   if (!appFetch.value || typeof appFetch.value !== 'function')
     return
-  pathDebugData.value = await appFetch.value('/__robots__/debug-path.json', { query: { path: path.value } })
+  pathDebugData.value = await appFetch.value('/__robots__/debug-path.json', {
+    query: { path: path.value },
+  })
 }
 
 export async function refreshProductionData() {

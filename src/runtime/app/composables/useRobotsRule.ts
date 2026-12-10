@@ -84,7 +84,11 @@ export function useRobotsRule(rule?: ReactiveRobotsValue) {
         {
           'name': 'robots',
           'content': finalRule,
-          'data-hint': import.meta.dev ? ['useRobotsRule', `.${vmFile ? vm.type?.__file?.split(devRootDir || '')[1] || '' : ''}`].filter(Boolean).join(',') : undefined,
+          'data-hint': import.meta.dev
+            ? ['useRobotsRule', `.${vmFile
+                ? vm.type?.__file?.split(devRootDir || '')[1] || ''
+                : ''}`].filter(Boolean).join(',')
+            : undefined,
         },
       ],
     }, {

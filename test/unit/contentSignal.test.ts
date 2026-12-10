@@ -404,7 +404,10 @@ CONTENT-SIGNAL: ai-input=no
       }
 
       const normalized = normalizeGroup(robotsData.groups[0]!)
-      const generated = generateRobotsTxt({ groups: [normalized], sitemaps: [] })
+      const generated = generateRobotsTxt({
+        groups: [normalized],
+        sitemaps: [],
+      })
       expect(generated).toContain('Content-Usage: bots=y, train-ai=n')
       expect(generated).toContain('Content-Signal: ai-train=no, search=yes')
     })

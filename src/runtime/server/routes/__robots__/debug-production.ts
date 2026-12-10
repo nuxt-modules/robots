@@ -17,7 +17,20 @@ export interface ProductionDebugResponse {
 }
 
 function errorResponse(url: string, error: string): ProductionDebugResponse {
-  return { url, robotsTxt: '', indexable: false, hints: [], validation: { errors: [], warnings: [], groups: 0, sitemaps: [] }, hasRemoteDebug: false, error }
+  return {
+    url,
+    robotsTxt: '',
+    indexable: false,
+    hints: [],
+    validation: {
+      errors: [],
+      warnings: [],
+      groups: 0,
+      sitemaps: [],
+    },
+    hasRemoteDebug: false,
+    error,
+  }
 }
 
 export default defineEventHandler(async (e): Promise<ProductionDebugResponse> => {

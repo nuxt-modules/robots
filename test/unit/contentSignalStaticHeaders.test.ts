@@ -18,8 +18,12 @@ function serveAsset(contents: string, path: string, body: string) {
       if (removal)
         rule.remove.push(removal[1]!)
       const value = line.trim().match(/^([^:]+):(.*)$/)
-      if (value)
-        rule.values.push([value[1]!, value[2]!.trim()])
+      if (value) {
+        rule.values.push([
+          value[1]!,
+          value[2]!.trim(),
+        ])
+      }
     }
   }
   const response = new Response(body)
