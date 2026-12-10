@@ -56,6 +56,11 @@ export const ROBOT_DIRECTIVE_VALUES = {
   nofollow: 'nofollow',
   none: 'none',
   all: 'all',
+  // Google rules, see https://developers.google.com/search/docs/crawling-indexing/robots-meta-tag#directives
+  nosnippet: 'nosnippet',
+  indexifembedded: 'indexifembedded',
+  notranslate: 'notranslate',
+  noimageindex: 'noimageindex',
   // Non-standard directives (not part of official robots spec)
   noai: 'noai',
   noimageai: 'noimageai',
@@ -691,6 +696,10 @@ export function robotsDirectivesFromObject(obj: Record<string, any>): string[] {
     // Handle max-video-preview
     else if (key === 'max-video-preview' && typeof value === 'number') {
       directives.push(formatMaxVideoPreview(value))
+    }
+    // Handle unavailable_after, a date such as `2027-01-01`
+    else if (key === 'unavailable_after' && typeof value === 'string' && value) {
+      directives.push(`unavailable_after: ${value}`)
     }
   }
   return directives
