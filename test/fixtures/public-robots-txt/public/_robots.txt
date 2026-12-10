@@ -4,3 +4,11 @@ Disallow: /test$
 User-agent: bingbot
 Crawl-delay: 5
 Disallow: /x
+
+User-agent: GPTBot
+Content-Usage: train-ai=n
+User-agent: CCBot
+Disallow: /private
+
+User-agent: ClaudeBot
+Content-Signal: ai-train=no

@@ -100,6 +100,8 @@ export function parseRobotsTxt(s: string): ParsedRobotsTxt {
   const errors: string[] = []
   const warnings: string[] = []
   let createNewGroup = false
+  // AI preference lines since the last user-agent line, in a group with no allow or disallow rule yet
+  let pendingPreferences: { field: 'contentUsage' | 'contentSignal', directive: string, val: string, ln: number, valueIndex: number, recordIndex: number }[] = []
   let currentGroup: RobotsGroupResolved = {
     comment: [], // comments are too hard to parse in a logical order, we'll just omit them
     disallow: [],
@@ -140,6 +142,20 @@ export function parseRobotsTxt(s: string): ParsedRobotsTxt {
 } as RobotsGroupResolved
           createNewGroup = false
         }
+        else if (pendingPreferences.length) {
+          // another user-agent line follows the preference lines: keep them under their own user-agent line,
+          // as for other records, so they do not apply to this agent too
+          const userAgentIndex = currentGroup.userAgent.length - 1
+          currentGroup.otherRecords = currentGroup.otherRecords || []
+          // splice from the end, so the earlier indexes stay valid
+          for (const pref of [...pendingPreferences].reverse()) {
+            currentGroup[pref.field]!.splice(pref.valueIndex, 1)
+            currentGroup.otherRecords.splice(pref.recordIndex, 0, { userAgentIndex, line: `${pref.directive}: ${pref.val}` })
+          }
+          for (const pref of pendingPreferences)
+            warnings.push(`L${pref.ln}: ${pref.directive} sits between the user-agent lines "${currentGroup.userAgent[userAgentIndex]}" and "${val}". Crawlers that read only Allow and Disallow rules join them into one group.`)
+        }
+        pendingPreferences = []
         currentGroup.userAgent.push(val)
         break
       case 'allow':
@@ -172,13 +188,27 @@ export function parseRobotsTxt(s: string): ParsedRobotsTxt {
         }
         break
       case 'content-usage':
-        currentGroup.contentUsage = currentGroup.contentUsage || []
-        currentGroup.contentUsage.push(val)
+      case 'content-signal': {
+        const isContentUsage = rule === 'content-usage'
+        const field = isContentUsage
+          ? 'contentUsage'
+          : 'contentSignal'
+        currentGroup[field] = currentGroup[field] || []
+        currentGroup[field].push(val)
+        if (!createNewGroup && currentGroup.userAgent.length) {
+          pendingPreferences.push({
+            field,
+            directive: isContentUsage
+              ? 'Content-Usage'
+              : 'Content-Signal',
+            val,
+            ln,
+            valueIndex: currentGroup[field].length - 1,
+            recordIndex: currentGroup.otherRecords?.length || 0,
+          })
+        }
         break
-      case 'content-signal':
-        currentGroup.contentSignal = currentGroup.contentSignal || []
-        currentGroup.contentSignal.push(val)
-        break
+      }
       default:
         // RFC 9309 2.2.4: crawlers may read other records, such as Crawl-delay, so keep them under the user-agent line they follow
         if (currentGroup.userAgent.length) {
@@ -306,13 +336,36 @@ function validateGroupRules(group: ParsedRobotsTxt['groups'][number], errors: st
     })
   })
 
-  if (group.contentUsage) {
-    validateContentPreferenceRules(group.contentUsage, 'Content-Usage', CONTENT_USAGE_CATEGORIES, ['y', 'n'], 'train-ai=n', errors, warnings, CONTENT_USAGE_REMOVED_CATEGORIES)
+  const { contentUsage, contentSignal } = preferenceLines(group)
+  if (contentUsage.length) {
+    validateContentPreferenceRules(contentUsage, 'Content-Usage', CONTENT_USAGE_CATEGORIES, ['y', 'n'], 'train-ai=n', errors, warnings, CONTENT_USAGE_REMOVED_CATEGORIES)
   }
 
-  if (group.contentSignal) {
-    validateContentPreferenceRules(group.contentSignal, 'Content-Signal', ['search', 'ai-input', 'ai-train'], ['yes', 'no'], 'ai-train=no', errors)
+  if (contentSignal.length) {
+    validateContentPreferenceRules(contentSignal, 'Content-Signal', ['search', 'ai-input', 'ai-train'], ['yes', 'no'], 'ai-train=no', errors)
   }
+}
+
+// the parser writes a kept preference line as `Directive: value`
+const PREFERENCE_RECORD_RE = /^(content-usage|content-signal): (.*)$/i
+
+/** The AI preference values of a group, with those kept under an earlier user-agent line. */
+function preferenceLines(group: ParsedRobotsTxt['groups'][number]): { contentUsage: string[], contentSignal: string[] } {
+  const contentUsage = Array.from(group.contentUsage || [])
+  const contentSignal = Array.from(group.contentSignal || [])
+  for (const record of group.otherRecords || []) {
+    const match = record.line.match(PREFERENCE_RECORD_RE)
+    if (match?.[1]!.toLowerCase() === 'content-usage')
+      contentUsage.push(match[2]!)
+    else if (match)
+      contentSignal.push(match[2]!)
+  }
+  return { contentUsage, contentSignal }
+}
+
+function hasPreferenceLines(group: ParsedRobotsTxt['groups'][number]): boolean {
+  const { contentUsage, contentSignal } = preferenceLines(group)
+  return contentUsage.length > 0 || contentSignal.length > 0
 }
 
 function matches(pattern: string, path: string): boolean {
@@ -498,7 +551,12 @@ export function wildcardBlocksAllPaths(groups: (RobotsGroupInput | RobotsGroupRe
 export function validateRobots(robotsTxt: ParsedRobotsTxt) {
   // 1. check that the include / exclude is either empty or starts with a slash OR a wildcard
   robotsTxt.groups = robotsTxt.groups.filter((group) => {
-    if (!group.allow.length && !group.disallow.length) {
+    if (!group.allow.length && !group.disallow.length && hasPreferenceLines(group)) {
+      // AI preference lines are group rules too (draft-ietf-aipref-attach), so keep the group
+      if (!group.userAgent.includes('*'))
+        robotsTxt.warnings.push(`Group "${group.userAgent.join(', ')}" has only AI preference lines. It has no Allow or Disallow rules, so these user agents do not follow the "*" rules.`)
+    }
+    else if (!group.allow.length && !group.disallow.length) {
       robotsTxt.errors.push(`Group "${group.userAgent.join(', ')}" has no allow or disallow rules. You must provide one of either.`)
       return false
     }
