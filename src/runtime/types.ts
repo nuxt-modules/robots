@@ -147,6 +147,11 @@ export interface RobotsGroupResolved {
   otherRecords?: { userAgentIndex: number, line: string }[]
   // nuxt-simple-robots internals
   _skipI18n?: boolean
+  /**
+   * Set on a merged robots.txt group that names agents and has only AI preference lines.
+   * The generated robots.txt writes the `*` Allow and Disallow rules into it.
+   */
+  _inheritWildcardRules?: boolean
   // runtime optimization
   _indexable?: boolean
   _rules?: { pattern: string, allow: boolean }[]
