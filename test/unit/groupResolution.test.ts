@@ -246,6 +246,12 @@ describe('matchRobotsTxtRule', () => {
       expect(match(named('Applebot-Extended'), '/named', ua)).toBeNull()
       expect(match(named('Applebot-Extended'), '/wildcard', ua)?.allow).toBe(false)
     })
+    it('matches a group value that is not a product token against the whole user agent', () => {
+      // `Node/simplecrawler` names simplecrawler, not every client sending `node`
+      expect(match(named('Node/simplecrawler'), '/named', 'node')).toBeNull()
+      expect(match(named('Node/simplecrawler'), '/named', 'Node/22.12.0')).toBeNull()
+      expect(match(named('Node/simplecrawler'), '/named', 'Node/simplecrawler 1.1.9 (https://github.com/simplecrawler/simplecrawler)')?.allow).toBe(false)
+    })
     it.each([
       ...new Set([
         ...AiBots,
