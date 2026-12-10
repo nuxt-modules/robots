@@ -17,12 +17,13 @@ export function isMockProductionEnv(e: RequestEvent): boolean {
 }
 
 /**
- * The site decision when it doesn't come from Site Config: `false` for a wildcard `Disallow: /`,
+ * The site decision when it doesn't come from Site Config: `false` when the wildcard groups block every path,
  * `true` for a production preview. Otherwise `undefined`, and Site Config decides.
  */
 export function getSiteIndexableOverride(e: RequestEvent): boolean | undefined {
   const { groups } = useRuntimeConfigNuxtRobots(e)
-  if ((groups as ParsedRobotsTxt['groups']).some(g => g.userAgent.includes('*') && g.disallow.includes('/')))
+  // the combined wildcard groups block the root, so `Disallow: /` + `Allow: /$` stays indexable
+  if (wildcardBlocksAllPaths(groups as ParsedRobotsTxt['groups']))
     return false
   if (isMockProductionEnv(e))
     return true
