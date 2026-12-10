@@ -94,20 +94,6 @@ export function formatMaxVideoPreview(value: number): string {
  * @see https://github.com/google/robotstxt/blob/86d5836ba2d5a0b6b938ab49501be0e09d9c276c/robots.cc#L714C1-L720C2
  */
 export function parseRobotsTxt(s: string): ParsedRobotsTxt {
-  /**
-   * A group with only AI preference lines gets an empty `Disallow:`, which allows every path.
-   * Crawlers that end a group only at allow / disallow lines would otherwise merge it with the next group.
-   */
-  const closeGroup = (group: RobotsGroupResolved): RobotsGroupResolved => {
-    const hasPreferences = !!(group.contentUsage?.length || group.contentSignal?.length)
-    if (hasPreferences && !group.allow.length && !group.disallow.length) {
-      return {
-        ...group,
-        disallow: [''],
-      }
-    }
-    return { ...group }
-  }
   // then we'll extract the disallow and sitemap rules
   const groups: RobotsGroupResolved[] = []
   const sitemaps: string[] = []
@@ -141,7 +127,9 @@ export function parseRobotsTxt(s: string): ParsedRobotsTxt {
       case 'useragent':
       case 'user agent':
         if (createNewGroup) {
-          groups.push(closeGroup(currentGroup))
+          groups.push({
+            ...currentGroup,
+          })
           currentGroup = {
     comment: [],
     disallow: [],
@@ -187,12 +175,14 @@ export function parseRobotsTxt(s: string): ParsedRobotsTxt {
       case 'content-usage':
         currentGroup.contentUsage = currentGroup.contentUsage || []
         currentGroup.contentUsage.push(val)
-        createNewGroup = true
+        if (currentGroup.userAgent.length)
+          createNewGroup = true
         break
       case 'content-signal':
         currentGroup.contentSignal = currentGroup.contentSignal || []
         currentGroup.contentSignal.push(val)
-        createNewGroup = true
+        if (currentGroup.userAgent.length)
+          createNewGroup = true
         break
       default:
         errors.push(`L${ln}: Unknown directive ${rule} `)
@@ -200,7 +190,9 @@ export function parseRobotsTxt(s: string): ParsedRobotsTxt {
     }
   }
   // push final stack
-  groups.push(closeGroup(currentGroup))
+  groups.push({
+    ...currentGroup,
+  })
   return {
     groups,
     sitemaps,
@@ -386,8 +378,13 @@ export function matchPathToRule(path: string, _rules: Required<RobotsGroupResolv
 
 export function validateRobots(robotsTxt: ParsedRobotsTxt) {
   // 1. check that the include / exclude is either empty or starts with a slash OR a wildcard
-  robotsTxt.groups = robotsTxt.groups.filter((group) => {
-    if (!group.allow.length && !group.disallow.length) {
+  robotsTxt.groups = robotsTxt.groups.filter((group, i, groups) => {
+    // AI preference lines are group rules too (draft-ietf-aipref-attach)
+    if (!group.allow.length && !group.disallow.length && (group.contentUsage?.length || group.contentSignal?.length)) {
+      if (i < groups.length - 1)
+        robotsTxt.warnings.push(`Group "${group.userAgent.join(', ')}" has no allow or disallow rules. Crawlers that only read allow and disallow rules merge it with the next group.`)
+    }
+    else if (!group.allow.length && !group.disallow.length) {
       robotsTxt.errors.push(`Group "${group.userAgent.join(', ')}" has no allow or disallow rules. You must provide one of either.`)
       return false
     }

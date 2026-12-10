@@ -507,35 +507,57 @@ Allow: /
 `
     const parsed = validateRobots(parseRobotsTxt(robotsTxt))
     expect(parsed.errors).toEqual([])
-    expect(parsed.groups.map(g => g.userAgent)).toEqual([
-      ['*'],
-      ['GPTBot'],
-      ['ClaudeBot'],
-      ['Bingbot'],
+    expect(parsed.warnings).toEqual([
+      'Group "*" has no allow or disallow rules. Crawlers that only read allow and disallow rules merge it with the next group.',
+      'Group "ClaudeBot" has no allow or disallow rules. Crawlers that only read allow and disallow rules merge it with the next group.',
     ])
-    expect(generateRobotsTxt(parsed)).toMatchInlineSnapshot(`
-      "User-agent: *
-      Disallow: 
-      Content-Usage: train-ai=n
+    // the generated groups mirror the file, without added rules
+    expect(generateRobotsTxt(parsed)).toBe(`User-agent: *
+Content-Usage: train-ai=n
 
-      User-agent: GPTBot
-      Disallow: /private
+User-agent: GPTBot
+Disallow: /private
 
-      User-agent: ClaudeBot
-      Disallow: 
-      Content-Signal: ai-train=no
+User-agent: ClaudeBot
+Content-Signal: ai-train=no
 
-      User-agent: Bingbot
-      Allow: /
-      "
-    `)
+User-agent: Bingbot
+Allow: /
+`)
+  })
+
+  it('does not unblock an agent whose group has only AI preference lines', () => {
+    const robotsTxt = `User-agent: GPTBot
+Content-Usage: train-ai=n
+
+User-agent: *
+Disallow: /
+`
+    const parsed = validateRobots(parseRobotsTxt(robotsTxt))
+    expect(generateRobotsTxt(parsed)).toBe(`User-agent: GPTBot
+Content-Usage: train-ai=n
+
+User-agent: *
+Disallow: /
+`)
   })
 
   it('keeps a robots.txt with only AI preference lines', () => {
     const parsed = validateRobots(parseRobotsTxt('User-agent: *\nContent-Usage: train-ai=n\n'))
     expect(parsed.errors).toEqual([])
+    expect(parsed.warnings).toEqual([])
     expect(parsed.groups.map(g => g.contentUsage)).toEqual([
       ['train-ai=n'],
+    ])
+  })
+
+  it('adds an AI preference line before the first user-agent to the first group', () => {
+    const parsed = validateRobots(parseRobotsTxt('Content-Signal: ai-train=no\nUser-agent: *\nAllow: /\n'))
+    expect(parsed.groups.map(g => [g.userAgent, g.contentSignal])).toEqual([
+      [
+        ['*'],
+        ['ai-train=no'],
+      ],
     ])
   })
 })
