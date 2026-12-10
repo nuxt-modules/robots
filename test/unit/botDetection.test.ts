@@ -80,6 +80,24 @@ describe('bot Detection from Headers', () => {
     expect(result.data?.trusted).toBe(true)
   })
 
+  // https://developers.facebook.com/docs/sharing/webmasters/web-crawlers/
+  it.each([
+    'meta-webindexer/1.1',
+    'meta-webindexer/1.1 (+/documentation/sharing/webmasters/web-crawlers)',
+  ])('identifies the Meta AI search crawler in %s', (userAgent) => {
+    // the default matcher and a reusable pattern map
+    for (const patternMap of [
+      undefined,
+      createPatternMap(),
+    ]) {
+      const result = isBotFromHeaders({ 'user-agent': userAgent }, patternMap)
+      expect(result.isBot).toBe(true)
+      expect(result.data?.botName).toBe('meta-webindexer')
+      expect(result.data?.botCategory).toBe('ai')
+      expect(result.data?.trusted).toBe(true)
+    }
+  })
+
   // Test suspicious patterns
   it('identifies suspicious Python requests correctly', () => {
     const result = isBotFromHeaders({

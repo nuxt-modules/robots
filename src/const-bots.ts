@@ -69,6 +69,7 @@ export type BotName
     | 'cohere'
     | 'commoncrawl'
     | 'perplexity'
+    | 'meta-webindexer'
   // HTTP tools
     | 'requests'
     | 'wget'
@@ -286,6 +287,11 @@ export const AI_BOTS: BotPattern[] = [
     pattern: 'perplexitybot',
     name: 'perplexity',
     secondaryPatterns: ['perplexity.ai'],
+  },
+  // https://developers.facebook.com/docs/sharing/webmasters/web-crawlers/
+  {
+    pattern: 'meta-webindexer',
+    name: 'meta-webindexer',
   },
 ]
 
