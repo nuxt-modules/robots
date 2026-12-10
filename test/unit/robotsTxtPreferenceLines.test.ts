@@ -196,6 +196,43 @@ Content-Signal: ai-train=no
     }
   })
 
+  it('gives the page decision the "*" rules the served group carries', () => {
+    const groups = mergedGroups(`User-agent: *
+Disallow: /test$
+
+User-agent: ClaudeBot
+Content-Signal: ai-train=no
+`)
+    const served = generateRobotsTxt({ groups, sitemaps: [] })
+    expect(served).toContain('User-agent: ClaudeBot\nDisallow: /test$\n')
+    expect(matchRobotsTxtRule(groups, '/test', 'Mozilla/5.0 AppleWebKit/537.36 (KHTML, like Gecko; compatible; ClaudeBot/1.0; +claudebot@anthropic.com)')).toEqual({ allow: false, line: 'Disallow: /test$' })
+    for (const path of [
+      '/test',
+      '/test/a',
+      '/page',
+    ])
+      expect(matchRobotsTxtRule(groups, path, 'ClaudeBot/1.0')?.allow !== false).toBe(servedAllows(served, 'ClaudeBot', path))
+  })
+
+  it('gives the page decision no "*" rules when another group with rules names the agent', () => {
+    const groups = mergedGroups(`User-agent: *
+Disallow: /private
+
+User-agent: ClaudeBot
+Disallow: /drafts
+
+User-agent: ClaudeBot
+Content-Signal: ai-train=no
+`)
+    const served = generateRobotsTxt({ groups, sitemaps: [] })
+    for (const path of [
+      '/private',
+      '/drafts',
+    ])
+      expect(matchRobotsTxtRule(groups, path, 'ClaudeBot/1.0')?.allow !== false).toBe(servedAllows(served, 'ClaudeBot', path))
+    expect(matchRobotsTxtRule(groups, '/private', 'ClaudeBot/1.0')).toBeNull()
+  })
+
   it('writes no rules when another group with rules names the agent', () => {
     const groups = mergedGroups(`User-agent: *
 Disallow: /private

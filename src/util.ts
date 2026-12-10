@@ -463,8 +463,19 @@ function resolveGroup(group: RobotsGroupInput | RobotsGroupResolved): RobotsGrou
     : normalizeGroup(group)
 }
 
-function combinedRules(groups: RobotsGroupResolved[]): Required<RobotsGroupResolved>['_rules'] {
-  return groups.flatMap(g => g._rules || [])
+/**
+ * The rules of the groups combined, as the served robots.txt writes them. A group with only
+ * AI preference lines also carries the `*` rules that `generateRobotsTxt` writes into it.
+ */
+function combinedRules(groups: RobotsGroupResolved[], allGroups: RobotsGroupResolved[]): Required<RobotsGroupResolved>['_rules'] {
+  return groups.flatMap((g) => {
+    const inherited = inheritedWildcardRules(g, allGroups)
+    return [
+      ...(g._rules || []),
+      ...inherited.disallow.map(pattern => ({ pattern, allow: false })),
+      ...inherited.allow.map(pattern => ({ pattern, allow: true })),
+    ]
+  })
 }
 
 // RFC 9309 2.2.1 allows only letters, `_` and `-` in a product token. Digits are kept too,
@@ -569,7 +580,7 @@ export function matchRobotsTxtRule(
     own = naming(secondaryTokens)
   if (!own.length)
     own = wildcard
-  const rule = matchPathToRule(path, applicable(combinedRules(own)))
+  const rule = matchPathToRule(path, applicable(combinedRules(own, resolved)))
   return rule
     ? toMatch(rule)
     : null
