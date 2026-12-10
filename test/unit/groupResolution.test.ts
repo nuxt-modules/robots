@@ -291,6 +291,41 @@ describe('matchRobotsTxtRule', () => {
         expect(match(txt, '/bot', ua)).toBeNull()
       }
     })
+    it.each([
+      ['DuckDuckBot', 'Mozilla/5.0 (compatible; DuckDuckBot-Https/1.1; https://duckduckgo.com/duckduckbot)'],
+      ['Baiduspider', 'Mozilla/5.0 (compatible; Baiduspider-render/2.0; +http://www.baidu.com/search/spider.html)'],
+      ['A-B', 'A-B-C/1.0'],
+      ['A', 'A-B-C/1.0'],
+    ])('lets a hyphenated token obey its %s family group when no group names it', (parent, ua) => {
+      expect(match(named(parent), '/named', ua)).toEqual({ allow: false, line: 'Disallow: /named' })
+      expect(match(named(parent), '/wildcard', ua)).toBeNull()
+    })
+    it('prefers the nearest family group', () => {
+      const txt = 'User-agent: A\nDisallow: /a\n\nUser-agent: A-B\nDisallow: /ab\n\nUser-agent: *\nDisallow: /wildcard'
+      expect(match(txt, '/ab', 'A-B-C/1.0')?.allow).toBe(false)
+      expect(match(txt, '/a', 'A-B-C/1.0')).toBeNull()
+    })
+    it('prefers the own group over the family group', () => {
+      const ua = 'Mozilla/5.0 (compatible; Baiduspider-render/2.0; +http://www.baidu.com/search/spider.html)'
+      const txt = 'User-agent: Baiduspider\nDisallow: /parent\n\nUser-agent: Baiduspider-render\nDisallow: /own\n\nUser-agent: *\nDisallow: /wildcard'
+      expect(match(txt, '/own', ua)).toEqual({ allow: false, line: 'Disallow: /own' })
+      expect(match(txt, '/parent', ua)).toBeNull()
+    })
+    it('never gives a Google crawler a `Google` family group', () => {
+      // Google lists every token its crawlers obey, so its list wins over the family rule
+      for (const ua of [
+        'Mozilla/5.0 (compatible; Google-InspectionTool/1.0;)',
+        'Mozilla/5.0 AppleWebKit/537.36 (KHTML, like Gecko; compatible; Google-CloudVertexBot; +https://cloud.google.com/enterprise-search)',
+        'Googlebot-Image/1.0',
+        'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko; Google-Read-Aloud; +https://support.google.com/webmasters/answer/1061943)',
+      ]) {
+        expect(match(named('Google'), '/named', ua)).toBeNull()
+        expect(match(named('Google'), '/wildcard', ua)?.allow).toBe(false)
+      }
+      const txt = 'User-agent: Google\nDisallow: /google\n\nUser-agent: Googlebot\nDisallow: /googlebot'
+      expect(match(txt, '/googlebot', 'Mozilla/5.0 (compatible; Google-InspectionTool/1.0;)')?.allow).toBe(false)
+      expect(match(txt, '/google', 'Mozilla/5.0 (compatible; Google-InspectionTool/1.0;)')).toBeNull()
+    })
     it('does not give the second token to other crawlers', () => {
       expect(match(named('Yandex'), '/named', GOOGLEBOT)).toBeNull()
       expect(match(named('Googlebot'), '/named', 'GoogleOther')).toBeNull()

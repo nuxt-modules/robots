@@ -515,6 +515,20 @@ function secondaryProductToken(token: string): string | undefined {
 }
 
 /**
+ * The family tokens of a hyphenated crawler token, nearest first: `a-b-c` gives `a-b`, then `a`.
+ * Google lists every token its crawlers obey, so a Google token has no family tokens here.
+ * That keeps `Google-InspectionTool` away from a `Google` group.
+ */
+function familyProductTokens(token: string): string[] {
+  if (token.includes('google'))
+    return []
+  const family: string[] = []
+  for (let i = token.lastIndexOf('-'); i > 0; i = token.lastIndexOf('-', i - 1))
+    family.push(token.slice(0, i))
+  return family
+}
+
+/**
  * Whether a group's `User-agent` value names an agent. As in Google's parser, a version or a
  * `*` after the token is ignored, so `Googlebot/2.1` and `Googlebot*` name `googlebot`, and the
  * token must equal one of the agent's product tokens, ignoring case. Google's parser also cuts
@@ -555,8 +569,8 @@ function userAgentProductTokens(userAgent: string): string[] {
  * header, ignoring case (RFC 9309 2.2.1). `Google` does not name `Googlebot`. The groups naming
  * the agent are combined. When none does, a crawler with a second token in Google's crawler
  * list uses the groups naming that token, so `Googlebot-Image` obeys `Googlebot`. Yandex
- * crawlers obey `Yandex` the same way. The `*`
- * groups are combined and apply only when no group names the agent. The agent never reads
+ * crawlers obey `Yandex` the same way. Other hyphenated tokens then obey their family token, so
+ * `DuckDuckBot-Https` obeys `DuckDuckBot`. The `*` groups are combined and apply only when no group names the agent. The agent never reads
  * the other groups.
  *
  * Google's parser takes the crawler's token from the crawler itself. This function reads it
@@ -591,6 +605,10 @@ export function matchRobotsTxtRule(
     : []
   if (!own.length)
     own = naming(secondaryTokens)
+  // then the family groups, nearest first, so `DuckDuckBot-Https` obeys `DuckDuckBot`
+  const families = agentTokens.map(familyProductTokens)
+  for (let depth = 0; !own.length && families.some(f => f.length > depth); depth++)
+    own = naming(families.map(f => f[depth]).filter((t): t is string => !!t))
   if (!own.length)
     own = wildcard
   const rule = matchPathToRule(path, applicable(combinedRules(own, resolved)))
