@@ -21,7 +21,9 @@ export default defineContentConfig({
     content: defineCollection({
       type: 'page',
       source: '**/*.md',
-      schema: z.object({ robots: defineRobotsSchema() }),
+      schema: z.object({
+        robots: defineRobotsSchema()
+      }),
     }),
   },
 })

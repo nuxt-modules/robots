@@ -9,7 +9,9 @@ await setup({
   rootDir: resolve('../fixtures/basic'),
   build: true,
   server: true,
-  nuxtConfig: { robots: { blockAiBots: true } },
+  nuxtConfig: {
+    robots: { blockAiBots: true },
+  },
 })
 
 describe('all AI bots opt-out', () => {
@@ -17,6 +19,11 @@ describe('all AI bots opt-out', () => {
     const { groups } = parseRobotsTxt(await $fetch('/robots.txt'))
     const blocked = groups.filter(group => group.disallow.includes('/')).flatMap(group => group.userAgent)
     expect(blocked).toEqual(expect.arrayContaining(AiBots))
-    expect(blocked).toEqual(expect.arrayContaining(['GPTBot', 'OAI-SearchBot', 'ChatGPT-User', 'PerplexityBot']))
+    expect(blocked).toEqual(expect.arrayContaining([
+      'GPTBot',
+      'OAI-SearchBot',
+      'ChatGPT-User',
+      'PerplexityBot',
+    ]))
   })
 })

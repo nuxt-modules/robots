@@ -63,10 +63,22 @@ describe('resolveRobotsTxtContext', () => {
 })
 
 it('keeps request-specific hook groups off the global context', async () => {
-  const baseline = { groups: [{ userAgent: ['*'], disallow: [], allow: [] }], sitemaps: [] }
+  const baseline = {
+    groups: [
+      {
+        userAgent: ['*'],
+        disallow: [],
+        allow: [],
+      },
+    ],
+    sitemaps: [],
+  }
     ;(mockNitroApp._robots as any).ctx = baseline
   mockCallHook.mockImplementation(async (_name, ctx) => {
-    ctx.groups.push({ userAgent: ['*'], disallow: ['/'] })
+    ctx.groups.push({
+      userAgent: ['*'],
+      disallow: ['/'],
+    })
   })
   const event = { context: {} } as any
   const result = await resolveRobotsTxtContext(event)

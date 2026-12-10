@@ -11,7 +11,10 @@ const enabledValue = 'index, follow, max-image-preview:large, max-snippet:-1, ma
 
 function resolve(routeRules: Record<string, any>, indexable = true) {
   return resolveRobotsHeaderRules({
-    routeRules: { ...routeRules, ...buildAssetRules },
+    routeRules: {
+      ...routeRules,
+      ...buildAssetRules,
+    },
     indexable,
     robotsEnabledValue: enabledValue,
     robotsDisabledValue: 'noindex, nofollow',
@@ -21,7 +24,10 @@ function resolve(routeRules: Record<string, any>, indexable = true) {
 
 describe('resolveRobotsHeaderRules', () => {
   it('sends one site-wide rule for a non-indexable site', () => {
-    expect(resolve({ '/secret/**': { robots: 'noindex' }, '/open': { robots: true } }, false))
+    expect(resolve({
+      '/secret/**': { robots: 'noindex' },
+      '/open': { robots: true },
+    }, false))
       .toEqual({ '/**': 'noindex, nofollow' })
   })
 
@@ -30,11 +36,16 @@ describe('resolveRobotsHeaderRules', () => {
   })
 
   it('sends the disabled value for a `robots: false` rule', () => {
-    expect(resolve({ '/secret/**': { robots: false } })).toMatchObject({ '/secret/**': 'noindex, nofollow' })
+    expect(resolve({
+      '/secret/**': { robots: false },
+    })).toMatchObject({ '/secret/**': 'noindex, nofollow' })
   })
 
   it('sends the rule or enabled value for indexable rules', () => {
-    expect(resolve({ '/open/**': { robots: true }, '/custom': { robots: 'index, follow' } }))
+    expect(resolve({
+      '/open/**': { robots: true },
+      '/custom': { robots: 'index, follow' },
+    }))
       .toEqual({
         '/open/**': enabledValue,
         '/custom': 'index, follow',
@@ -46,12 +57,18 @@ describe('resolveRobotsHeaderRules', () => {
   it('stops a catch-all noindex rule from covering an allowed route', () => {
     // Nitro merges the explicit allow over the catch-all, but static hosts apply every
     // matching rule. The catch-all must drop out so the allowed route is indexable.
-    expect(resolve({ '/**': { robots: false }, '/': { robots: true } }))
+    expect(resolve({
+      '/**': { robots: false },
+      '/': { robots: true },
+    }))
       .toEqual({ '/': enabledValue, '/_nuxt': 'noindex', '/_nuxt/**': 'noindex' })
   })
 
   it('keeps a noindex rule that does not cover an allowed route', () => {
-    expect(resolve({ '/admin/**': { robots: false }, '/': { robots: true } }))
+    expect(resolve({
+      '/admin/**': { robots: false },
+      '/': { robots: true },
+    }))
       .toEqual({
         '/': enabledValue,
         '/admin/**': 'noindex, nofollow',
@@ -61,17 +78,25 @@ describe('resolveRobotsHeaderRules', () => {
   })
 
   it('drops the build asset rules when a catch-all rule already sends noindex', () => {
-    expect(resolve({ '/**': { robots: 'noindex, nofollow' } })).toEqual({ '/**': 'noindex, nofollow' })
-    expect(resolve({ '/**': { robots: false } })).toEqual({ '/**': 'noindex, nofollow' })
+    expect(resolve({
+      '/**': { robots: 'noindex, nofollow' },
+    })).toEqual({ '/**': 'noindex, nofollow' })
+    expect(resolve({
+      '/**': { robots: false },
+    })).toEqual({ '/**': 'noindex, nofollow' })
   })
 
   it('keeps the build asset rules when the covering rule has no noindex', () => {
-    expect(resolve({ '/**': { robots: 'noai' } }))
+    expect(resolve({
+      '/**': { robots: 'noai' },
+    }))
       .toEqual({ '/**': 'noai', '/_nuxt': 'noindex', '/_nuxt/**': 'noindex' })
   })
 
   it('keeps the build asset rules when a user rule covers other paths only', () => {
-    expect(resolve({ '/admin/**': { robots: 'noindex, nofollow' } }))
+    expect(resolve({
+      '/admin/**': { robots: 'noindex, nofollow' },
+    }))
       .toEqual({ '/admin/**': 'noindex, nofollow', '/_nuxt': 'noindex', '/_nuxt/**': 'noindex' })
   })
 })

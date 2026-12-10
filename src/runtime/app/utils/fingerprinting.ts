@@ -29,7 +29,9 @@ export async function runFingerprinting(): Promise<[BotDetectionContext | false,
 
   try {
     const { load } = await import('@fingerprintjs/botd').catch(() => ({
-      load: () => Promise.resolve({ detect: () => ({ bot: false }) }),
+      load: () => Promise.resolve({
+        detect: () => ({ bot: false }),
+      }),
     }))
 
     // Initialize BotD agent
@@ -44,7 +46,9 @@ export async function runFingerprinting(): Promise<[BotDetectionContext | false,
     const fingerprintResult = {
       isBot: result.bot,
       botName: result.bot ? result.botKind : undefined,
-      botCategory: result.bot ? mapBotKindToCategory(result.botKind) : undefined,
+      botCategory: result.bot
+        ? mapBotKindToCategory(result.botKind)
+        : undefined,
       trusted: false,
     }
 
@@ -53,9 +57,17 @@ export async function runFingerprinting(): Promise<[BotDetectionContext | false,
       botDetectionStorage.value = fingerprintResult
     }
 
-    return [isBot ? fingerprintResult : false, null]
+    return [
+      isBot ? fingerprintResult : false,
+      null,
+    ]
   }
   catch (error) {
-    return [false, error instanceof Error ? error : new Error(String(error))]
+    return [
+      false,
+      error instanceof Error
+        ? error
+        : new Error(String(error)),
+    ]
   }
 }

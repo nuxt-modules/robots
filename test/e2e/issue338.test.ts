@@ -4,10 +4,16 @@ import { fetch, setup, url } from '@nuxt/test-utils'
 import { describe, expect, it } from 'vitest'
 
 const { resolve } = createResolver(import.meta.url)
-await setup({ rootDir: resolve('../fixtures/issue338'), build: true, dev: false })
+await setup({
+  rootDir: resolve('../fixtures/issue338'),
+  build: true,
+  dev: false,
+})
 async function hostFetch(path: string, host: string): Promise<Response> {
   return await new Promise((resolve, reject) => {
-    request(url(path), { headers: { host } }, (res) => {
+    request(url(path), {
+      headers: { host },
+    }, (res) => {
       const chunks: Buffer[] = []
       res.on('data', chunk => chunks.push(chunk))
       res.on('end', () => resolve(new Response(Buffer.concat(chunks), { status: res.statusCode, headers: res.headers as any })))
@@ -23,10 +29,20 @@ describe('issue 338 production indexing', () => {
   it.each(['/hidden', '/users/123', '/users/456?foo=1'])('applies page metadata at %s', async (path) => {
     expect((await fetch(path)).headers.get('x-robots-tag')).toBe('noindex, nofollow')
   })
-  it.each(['/private/123', '/optional', '/optional/123', '/nested'])('keeps native page matching at %s', async (path) => {
+  it.each([
+    '/private/123',
+    '/optional',
+    '/optional/123',
+    '/nested',
+  ])('keeps native page matching at %s', async (path) => {
     expect((await fetch(path)).headers.get('x-robots-tag')).toBe('noindex, nofollow')
   })
-  it.each(['/private/settings', '/private/not-a-number', '/public-child', '/authored'])('keeps public routes indexable at %s', async (path) => {
+  it.each([
+    '/private/settings',
+    '/private/not-a-number',
+    '/public-child',
+    '/authored',
+  ])('keeps public routes indexable at %s', async (path) => {
     expect((await fetch(path)).headers.get('x-robots-tag')).not.toContain('noindex')
   })
   it.each([

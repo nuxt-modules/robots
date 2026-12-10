@@ -4,5 +4,10 @@ import type { ModuleOptions } from './module'
 import { setupDevToolsUI as _setupDevToolsUI } from 'nuxtseo-shared/devtools'
 
 export function setupDevToolsUI(_options: ModuleOptions, resolve: Resolver['resolve'], nuxt?: Nuxt) {
-  _setupDevToolsUI({ route: '/__nuxt-robots', name: 'nuxt-robots', title: 'Robots', icon: 'carbon:bot' }, resolve, nuxt)
+  _setupDevToolsUI({
+    route: '/__nuxt-robots',
+    name: 'nuxt-robots',
+    title: 'Robots',
+    icon: 'carbon:bot',
+  }, resolve, nuxt)
 }

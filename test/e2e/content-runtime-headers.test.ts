@@ -3,7 +3,11 @@ import { fetch, setup } from '@nuxt/test-utils'
 import { describe, expect, it } from 'vitest'
 
 const { resolve } = createResolver(import.meta.url)
-await setup({ rootDir: resolve('../fixtures/content-v3'), dev: false, build: true })
+await setup({
+  rootDir: resolve('../fixtures/content-v3'),
+  dev: false,
+  build: true,
+})
 describe('content runtime robots rule', () => {
   it('sets the same frontmatter rule on the header and meta', async () => {
     const response = await fetch('/header')

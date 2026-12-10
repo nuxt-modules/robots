@@ -11,9 +11,15 @@ await setup({
   nuxtConfig: {
     robots: {
       contentSignalHeader: true,
-      groups: [{ userAgent: '*', contentSignal: 'ai-train=no, search=yes, ai-input=yes' }],
+      groups: [
+        { userAgent: '*', contentSignal: 'ai-train=no, search=yes, ai-input=yes' },
+      ],
     },
-    routeRules: { '/about': { headers: { 'CONTENT-SIGNAL': 'search=no' } } },
+    routeRules: {
+      '/about': {
+        headers: { 'CONTENT-SIGNAL': 'search=no' },
+      },
+    },
   },
 })
 

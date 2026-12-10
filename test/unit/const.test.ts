@@ -45,7 +45,12 @@ describe('aiTrainingBots', () => {
   })
 
   it('leaves dedicated search and user-directed agents out', () => {
-    for (const bot of ['Amzn-SearchBot', 'Amzn-User', 'MistralAI-Index', 'MistralAI-User'])
+    for (const bot of [
+      'Amzn-SearchBot',
+      'Amzn-User',
+      'MistralAI-Index',
+      'MistralAI-User',
+    ])
       expect(AiTrainingBots).not.toContain(bot)
   })
 })

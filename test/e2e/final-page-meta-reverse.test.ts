@@ -3,7 +3,11 @@ import { fetch, setup } from '@nuxt/test-utils'
 import { describe, expect, it } from 'vitest'
 
 const { resolve } = createResolver(import.meta.url)
-await setup({ rootDir: resolve('../fixtures/final-page-meta-reverse'), build: true, dev: false })
+await setup({
+  rootDir: resolve('../fixtures/final-page-meta-reverse'),
+  build: true,
+  dev: false,
+})
 
 describe('page metadata with i18n installed before Robots', () => {
   it.each(['/de/hidden', '/de/nested/private', '/other/private'])('keeps private %s non-indexable', async (path) => {

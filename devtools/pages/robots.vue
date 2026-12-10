@@ -37,9 +37,27 @@ const currentTab = computed(() => {
 })
 
 const navItems = [
-  { value: 'overview', to: '/robots', icon: 'carbon:dashboard-reference', label: 'Overview', devOnly: false },
-  { value: 'debug', to: '/robots/debug', icon: 'carbon:debug', label: 'Debug', devOnly: true },
-  { value: 'docs', to: '/robots/docs', icon: 'carbon:book', label: 'Docs', devOnly: false },
+  {
+    value: 'overview',
+    to: '/robots',
+    icon: 'carbon:dashboard-reference',
+    label: 'Overview',
+    devOnly: false,
+  },
+  {
+    value: 'debug',
+    to: '/robots/debug',
+    icon: 'carbon:debug',
+    label: 'Debug',
+    devOnly: true,
+  },
+  {
+    value: 'docs',
+    to: '/robots/docs',
+    icon: 'carbon:book',
+    label: 'Docs',
+    devOnly: false,
+  },
 ]
 
 const version = computed(() => data.value?.runtimeConfig?.version || '')

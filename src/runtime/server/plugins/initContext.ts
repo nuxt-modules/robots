@@ -32,7 +32,9 @@ export default defineNitroPlugin(async (nitroApp) => {
       const noSSR = !!(process.env.NUXT_NO_SSR)
         || event.context.nuxt?.noSSR
         || ((routeOptions.ssr ?? ROBOTS_SSR_DEFAULT) === false && !isIsland)
-        || (import.meta.prerender ? PRERENDER_NO_SSR_ROUTES.has(event.path) : false)
+        || (import.meta.prerender
+          ? PRERENDER_NO_SSR_ROUTES.has(event.path)
+          : false)
       if (noSSR) {
         let rule = event.context.robots?.rule
         if (event.path === '/404.html')
