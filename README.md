@@ -8,12 +8,11 @@
 
 Nuxt Robots is a module for configuring the robots crawling your site with minimal config and best practice defaults.
 
-The core feature of the module is:
-- Telling [crawlers](https://nuxtseo.com/learn/controlling-crawlers) which paths they can and cannot access using a [robots.txt](https://nuxtseo.com/learn/controlling-crawlers/robots-txt) file.
-- Telling [search engine crawlers](https://developers.google.com/search/docs/crawling-indexing/googlebot) what they can show in search results from your site using a `<meta name="robots" content="index">` `X-Robots-Tag` HTTP header.
+The module has two core features:
+- A [robots.txt](https://nuxtseo.com/learn/controlling-crawlers/robots-txt) file tells [crawlers](https://nuxtseo.com/learn/controlling-crawlers) which paths they can and cannot access.
+- A `<meta name="robots" content="index">` tag and an `X-Robots-Tag` HTTP header tell [search engine crawlers](https://developers.google.com/search/docs/crawling-indexing/googlebot) what they can show in search results.
 
-New to robots or SEO? Check out the [Controlling Web Crawlers](https://nuxtseo.com/learn/controlling-crawlers) guide to learn more about why you might
-need these features.
+New to robots or SEO? Read the [Controlling Web Crawlers](https://nuxtseo.com/learn/controlling-crawlers) guide to learn why you might need these features.
 
 <p align="center">
 <table>
@@ -30,14 +29,14 @@ need these features.
 - 🤖 Merge in your existing robots.txt or programmatically create a new one
 - 🗿 Automatic `X-Robots-Tag` header and `<meta name="robots" ...>` meta tag
 - 🕵️ [Bot detection](https://nuxtseo.com/docs/robots/guides/bot-detection) with optional fingerprinting
-- 🔒 Disables non-production environments from being indexed
+- 🔒 Blocks indexing of non-production environments
 - 🤠 Control AI crawlers using the `Content-Signal` and `Content-Usage` directives
 
 ## Installation
 
 💡 Using Nuxt 2? Please use the [v3.x](https://github.com/nuxt-modules/robots/tree/v3.x) tag.
 
-Install `@nuxtjs/robots` dependency to your project:
+Install the `@nuxtjs/robots` module in your project:
 
 ```bash
 npx nuxt module add robots
