@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { AiBots, NonHelpfulBots } from '../../src/const'
 import { escapeRobotsPath, matchPathToRule, matchRobotsTxtRule, normalizeGroup, parseRobotsTxt, wildcardBlocksAllPaths } from '../../src/runtime/util'
 
 const GOOGLEBOT = 'Mozilla/5.0 (compatible; Googlebot/2.1; +http://www.google.com/bot.html)'
@@ -131,10 +132,11 @@ describe('matchRobotsTxtRule', () => {
     const txt = 'User-agent: Googlebot-Image\nDisallow: /a\n\nUser-agent: Googlebot\nDisallow: /a/b/c\n\nUser-agent: googlebot-image\nAllow: /a/b'
     expect(match(txt, '/a/b/c', 'Googlebot-Image/1.0')).toEqual({ allow: true, line: 'Allow: /a/b' })
   })
-  it('checks the less specific groups one at a time when the most specific ones do not match', () => {
+  it('ignores the less specific groups when the most specific ones do not match', () => {
     const txt = 'User-agent: Googlebot\nAllow: /x\n\nUser-agent: Googlebot-Image\nDisallow: /images\n\nUser-agent: Googlebot\nDisallow: /x/y'
-    // as before: the first Googlebot group with a matching rule decides
-    expect(match(txt, '/x/y', 'Googlebot-Image/1.0')).toEqual({ allow: true, line: 'Allow: /x' })
+    // Google: only the most specific group applies, the others are ignored
+    expect(match(txt, '/x/y', 'Googlebot-Image/1.0')).toBeNull()
+    expect(match(txt, '/images/a.png', 'Googlebot-Image/1.0')).toEqual({ allow: false, line: 'Disallow: /images' })
     expect(match(txt, '/x/y', GOOGLEBOT)).toEqual({ allow: false, line: 'Disallow: /x/y' })
   })
   it('lets the allow rules of a named group open a path under its own `Disallow: /`', () => {
@@ -142,29 +144,29 @@ describe('matchRobotsTxtRule', () => {
     expect(match(txt, '/public', BINGBOT)).toEqual({ allow: true, line: 'Allow: /public' })
     expect(match(txt, '/other', BINGBOT)).toEqual({ allow: false, line: 'Disallow: /' })
   })
-  it('keeps the fallback of a named agent to the * groups as before', () => {
-    // its own groups have no matching rule, so the * groups are checked one at a time
+  it('does not apply the * groups to an agent a group names', () => {
+    // RFC 9309 2.2.1: the * groups apply only when no group matches the agent
     const txt = 'User-agent: Bingbot\nDisallow: /g\n\nUser-agent: *\nDisallow: /a\nAllow: /\n\nUser-agent: *\nDisallow: /?q='
-    expect(match(txt, '/a/x', BINGBOT)).toEqual({ allow: false, line: 'Disallow: /a' })
-    // the first * group with a matching rule decides
-    expect(match(txt, '/?q=1', BINGBOT)).toEqual({ allow: true, line: 'Allow: /' })
+    expect(match(txt, '/a/x', BINGBOT)).toBeNull()
+    expect(match(txt, '/?q=1', BINGBOT)).toBeNull()
+    expect(match(txt, '/g', BINGBOT)).toEqual({ allow: false, line: 'Disallow: /g' })
     // an agent no group names gets the combined * groups
+    expect(match(txt, '/a/x')).toEqual({ allow: false, line: 'Disallow: /a' })
     expect(match(txt, '/?q=1')).toEqual({ allow: false, line: 'Disallow: /?q=' })
   })
-  it('compares the fallback * rules percent-encoded', () => {
-    const txt = 'User-agent: Bingbot\nDisallow: /g\n\nUser-agent: *\nDisallow: /中文\nAllow: /中文/%e5%85%ac'
+  it('does not apply a `Disallow: /` in the * groups to an agent a group names', () => {
+    const txt = 'User-agent: Bingbot\nDisallow: /g\n\nUser-agent: *\nDisallow: /\nAllow: /$'
+    expect(match(txt, '/', BINGBOT)).toBeNull()
+    expect(match(txt, '/x', BINGBOT)).toBeNull()
+    expect(match(txt, '/x', BINGBOT, true)).toBeNull()
+    expect(match(txt, '/')).toEqual({ allow: true, line: 'Allow: /$' })
+    expect(match(txt, '/x')).toEqual({ allow: false, line: 'Disallow: /' })
+  })
+  it('compares the rules of a named group percent-encoded', () => {
+    const txt = 'User-agent: Bingbot\nDisallow: /中文\nAllow: /中文/%e5%85%ac\n\nUser-agent: *\nDisallow: /'
     expect(match(txt, '/%E4%B8%AD%E6%96%87', BINGBOT)).toEqual({ allow: false, line: 'Disallow: /中文' })
     expect(match(txt, '/中文', BINGBOT)).toEqual({ allow: false, line: 'Disallow: /中文' })
     expect(match(txt, '/中文/公', BINGBOT)).toEqual({ allow: true, line: 'Allow: /中文/%e5%85%ac' })
-    expect(match(txt, '/%E4%B8%AD%E6%96%87')).toEqual({ allow: false, line: 'Disallow: /中文' })
-  })
-  it('keeps the `Disallow: /` shortcut of the fallback * groups', () => {
-    const txt = 'User-agent: Bingbot\nDisallow: /g\n\nUser-agent: *\nDisallow: /\nAllow: /$'
-    expect(match(txt, '/', BINGBOT)?.allow).toBe(false)
-    expect(match(txt, '/', BINGBOT)?.line).toContain('"disallow":["/"]')
-    expect(match(txt, '/')).toEqual({ allow: true, line: 'Allow: /$' })
-    // skipping the root disallow skips the shortcut too
-    expect(match(txt, '/x', BINGBOT, true)).toBeNull()
   })
   it('skips the root disallow when asked', () => {
     const txt = 'User-agent: *\nDisallow: /\nDisallow: /admin'
@@ -186,6 +188,149 @@ describe('matchRobotsTxtRule', () => {
   })
   it('matches nothing without groups', () => {
     expect(matchRobotsTxtRule([], '/', GOOGLEBOT)).toBeNull()
+  })
+
+  describe('product tokens', () => {
+    const named = (token: string) => `User-agent: ${token}\nDisallow: /named\n\nUser-agent: *\nDisallow: /wildcard`
+    const INSPECTION = 'Mozilla/5.0 (compatible; Google-InspectionTool/1.0;)'
+
+    it('does not match a group token that is only part of the product token', () => {
+      // RFC 9309 2.2.1: the group must match the product token, `Google` is not `Googlebot`
+      for (const ua of [GOOGLEBOT, INSPECTION, 'Googlebot-Image/1.0']) {
+        expect(match(named('Google'), '/named', ua)).toBeNull()
+        expect(match(named('Google'), '/wildcard', ua)).toEqual({ allow: false, line: 'Disallow: /wildcard' })
+      }
+      expect(match(named('bot'), '/wildcard', GOOGLEBOT)?.allow).toBe(false)
+    })
+    it('does not read tokens from the URLs and emails in the user agent', () => {
+      // both carry `bing` or `google` only inside their URL
+      expect(match(named('bing'), '/wildcard', BINGBOT)?.allow).toBe(false)
+      expect(match(named('google'), '/wildcard', GOOGLEBOT)?.allow).toBe(false)
+      expect(match(named('anthropic'), '/wildcard', 'Mozilla/5.0 AppleWebKit/537.36 (KHTML, like Gecko; compatible; ClaudeBot/1.0; +claudebot@anthropic.com)')?.allow).toBe(false)
+    })
+    it('matches the product token case-insensitively', () => {
+      for (const token of ['Googlebot', 'googlebot', 'GOOGLEBOT'])
+        expect(match(named(token), '/named', GOOGLEBOT)).toEqual({ allow: false, line: 'Disallow: /named' })
+    })
+    it('ignores the text after the product token in a group value', () => {
+      // Google: `googlebot/1.2` and `googlebot*` are equivalent to `googlebot`
+      for (const token of ['Googlebot/2.1', 'googlebot*'])
+        expect(match(named(token), '/named', GOOGLEBOT)).toEqual({ allow: false, line: 'Disallow: /named' })
+    })
+    it.each([
+      ['Googlebot', GOOGLEBOT],
+      ['Googlebot', 'Googlebot/2.1 (+http://www.google.com/bot.html)'],
+      ['Googlebot', 'Mozilla/5.0 (Linux; Android 6.0.1; Nexus 5X Build/MMB29P) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.6778.204 Mobile Safari/537.36 (compatible; Googlebot/2.1; +http://www.google.com/bot.html)'],
+      ['Googlebot', 'Mozilla/5.0 AppleWebKit/537.36 (KHTML, like Gecko; compatible; Googlebot/2.1; +http://www.google.com/bot.html) Chrome/131.0.6778.204 Safari/537.36'],
+      ['Googlebot-Image', 'Googlebot-Image/1.0'],
+      ['Google-InspectionTool', INSPECTION],
+      ['Bingbot', BINGBOT],
+      ['bingbot', 'Mozilla/5.0 AppleWebKit/537.36 (KHTML, like Gecko; compatible; bingbot/2.0; +http://www.bing.com/bingbot.htm) Chrome/116.0.1938.76 Safari/537.36'],
+      ['GPTBot', 'Mozilla/5.0 AppleWebKit/537.36 (KHTML, like Gecko; compatible; GPTBot/1.1; +https://openai.com/gptbot)'],
+      ['ChatGPT-User', 'Mozilla/5.0 AppleWebKit/537.36 (KHTML, like Gecko); compatible; ChatGPT-User/1.0; +https://openai.com/bot'],
+      ['ClaudeBot', 'Mozilla/5.0 AppleWebKit/537.36 (KHTML, like Gecko; compatible; ClaudeBot/1.0; +claudebot@anthropic.com)'],
+      ['Claude-User', 'Mozilla/5.0 AppleWebKit/537.36 (KHTML, like Gecko; compatible; Claude-User/1.0; +Claude-User@anthropic.com)'],
+      ['PerplexityBot', 'Mozilla/5.0 AppleWebKit/537.36 (KHTML, like Gecko; compatible; PerplexityBot/1.0; +https://perplexity.ai/perplexitybot)'],
+      ['Applebot', 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_5) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/13.1.1 Safari/605.1.15 (Applebot/0.1; +http://www.apple.com/go/applebot)'],
+      ['meta-webindexer', 'meta-webindexer/1.1 (+https://developers.facebook.com/docs/sharing/webmasters/web-crawlers)'],
+      ['CCBot', 'CCBot/2.0 (https://commoncrawl.org/faq/)'],
+      ['Bytespider', 'Mozilla/5.0 (Linux; Android 5.0) AppleWebKit/537.36 (KHTML, like Gecko) Mobile Safari/537.36 (compatible; Bytespider; spider-feedback@bytedance.com)'],
+      ['AdsBot-Google', 'AdsBot-Google (+http://www.google.com/adsbot.html)'],
+    ])('reads the %s token from a real user agent', (token, ua) => {
+      expect(match(named(token), '/named', ua)).toEqual({ allow: false, line: 'Disallow: /named' })
+      expect(match(named(token), '/wildcard', ua)).toBeNull()
+    })
+    it('does not apply an `Applebot-Extended` group to Applebot', () => {
+      // Applebot-Extended is a robots.txt token only, Applebot does the crawling
+      const ua = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_5) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/13.1.1 Safari/605.1.15 (Applebot/0.1; +http://www.apple.com/go/applebot)'
+      expect(match(named('Applebot-Extended'), '/named', ua)).toBeNull()
+      expect(match(named('Applebot-Extended'), '/wildcard', ua)?.allow).toBe(false)
+    })
+    it('matches a group value that is not a product token against the whole user agent', () => {
+      // `Node/simplecrawler` names simplecrawler, not every client sending `node`
+      expect(match(named('Node/simplecrawler'), '/named', 'node')).toBeNull()
+      expect(match(named('Node/simplecrawler'), '/named', 'Node/22.12.0')).toBeNull()
+      expect(match(named('Node/simplecrawler'), '/named', 'Node/simplecrawler 1.1.9 (https://github.com/simplecrawler/simplecrawler)')?.allow).toBe(false)
+    })
+    it.each([
+      ...new Set([
+        ...AiBots,
+        ...NonHelpfulBots,
+      ]),
+    ])('matches the module bot token %s', (token) => {
+      expect(match(named(token), '/named', `Mozilla/5.0 (compatible; ${token}/1.0; +https://example.com/bot)`)?.allow).toBe(false)
+      expect(match(named(token), '/named', `${token}/1.0`)?.allow).toBe(false)
+    })
+    it.each([
+      // Google's crawler list gives these crawlers a second robots.txt token
+      ['Googlebot-Image/1.0', 'Googlebot'],
+      ['Googlebot-Video/1.0', 'Googlebot'],
+      [INSPECTION, 'Googlebot'],
+      ['Mozilla/5.0 AppleWebKit/537.36 (KHTML, like Gecko; compatible; Google-CloudVertexBot; +https://cloud.google.com/enterprise-search)', 'Googlebot'],
+      ['GoogleOther-Image/1.0', 'GoogleOther'],
+      ['GoogleOther-Video/1.0', 'GoogleOther'],
+    ])('lets %s obey a %s group when no group names it', (ua, parent) => {
+      expect(match(named(parent), '/named', ua)).toEqual({ allow: false, line: 'Disallow: /named' })
+      expect(match(named(parent), '/wildcard', ua)).toBeNull()
+    })
+    it.each([
+      'Mozilla/5.0 (compatible; YandexBot/3.0; +http://yandex.com/bots)',
+      'Mozilla/5.0 (compatible; YandexImages/3.0; +http://yandex.com/bots)',
+      'Mozilla/5.0 (iPhone; CPU iPhone OS 8_1 like Mac OS X) AppleWebKit/600.1.4 (KHTML, like Gecko) Version/8.0 Mobile/12B411 Safari/600.1.4 (compatible; YandexMobileBot/3.0; +http://yandex.com/bots)',
+    ])('lets the Yandex crawler %s obey a `Yandex` group', (ua) => {
+      // Yandex: `User-agent: Yandex` is used by all Yandex bots, a group naming the bot itself wins
+      expect(match(named('Yandex'), '/named', ua)).toEqual({ allow: false, line: 'Disallow: /named' })
+      expect(match(named('Yandex'), '/wildcard', ua)).toBeNull()
+      const txt = 'User-agent: YandexBot\nDisallow: /bot\n\nUser-agent: Yandex\nDisallow: /all\n\nUser-agent: *\nDisallow: /wildcard'
+      if (ua.includes('YandexBot/')) {
+        expect(match(txt, '/bot', ua)?.allow).toBe(false)
+        expect(match(txt, '/all', ua)).toBeNull()
+      }
+      else {
+        expect(match(txt, '/all', ua)?.allow).toBe(false)
+        expect(match(txt, '/bot', ua)).toBeNull()
+      }
+    })
+    it.each([
+      ['DuckDuckBot', 'Mozilla/5.0 (compatible; DuckDuckBot-Https/1.1; https://duckduckgo.com/duckduckbot)'],
+      ['Baiduspider', 'Mozilla/5.0 (compatible; Baiduspider-render/2.0; +http://www.baidu.com/search/spider.html)'],
+      ['A-B', 'A-B-C/1.0'],
+      ['A', 'A-B-C/1.0'],
+    ])('lets a hyphenated token obey its %s family group when no group names it', (parent, ua) => {
+      expect(match(named(parent), '/named', ua)).toEqual({ allow: false, line: 'Disallow: /named' })
+      expect(match(named(parent), '/wildcard', ua)).toBeNull()
+    })
+    it('prefers the nearest family group', () => {
+      const txt = 'User-agent: A\nDisallow: /a\n\nUser-agent: A-B\nDisallow: /ab\n\nUser-agent: *\nDisallow: /wildcard'
+      expect(match(txt, '/ab', 'A-B-C/1.0')?.allow).toBe(false)
+      expect(match(txt, '/a', 'A-B-C/1.0')).toBeNull()
+    })
+    it('prefers the own group over the family group', () => {
+      const ua = 'Mozilla/5.0 (compatible; Baiduspider-render/2.0; +http://www.baidu.com/search/spider.html)'
+      const txt = 'User-agent: Baiduspider\nDisallow: /parent\n\nUser-agent: Baiduspider-render\nDisallow: /own\n\nUser-agent: *\nDisallow: /wildcard'
+      expect(match(txt, '/own', ua)).toEqual({ allow: false, line: 'Disallow: /own' })
+      expect(match(txt, '/parent', ua)).toBeNull()
+    })
+    it('never gives a Google crawler a `Google` family group', () => {
+      // Google lists every token its crawlers obey, so its list wins over the family rule
+      for (const ua of [
+        'Mozilla/5.0 (compatible; Google-InspectionTool/1.0;)',
+        'Mozilla/5.0 AppleWebKit/537.36 (KHTML, like Gecko; compatible; Google-CloudVertexBot; +https://cloud.google.com/enterprise-search)',
+        'Googlebot-Image/1.0',
+        'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko; Google-Read-Aloud; +https://support.google.com/webmasters/answer/1061943)',
+      ]) {
+        expect(match(named('Google'), '/named', ua)).toBeNull()
+        expect(match(named('Google'), '/wildcard', ua)?.allow).toBe(false)
+      }
+      const txt = 'User-agent: Google\nDisallow: /google\n\nUser-agent: Googlebot\nDisallow: /googlebot'
+      expect(match(txt, '/googlebot', 'Mozilla/5.0 (compatible; Google-InspectionTool/1.0;)')?.allow).toBe(false)
+      expect(match(txt, '/google', 'Mozilla/5.0 (compatible; Google-InspectionTool/1.0;)')).toBeNull()
+    })
+    it('does not give the second token to other crawlers', () => {
+      expect(match(named('Yandex'), '/named', GOOGLEBOT)).toBeNull()
+      expect(match(named('Googlebot'), '/named', 'GoogleOther')).toBeNull()
+      expect(match(named('GoogleOther'), '/named', GOOGLEBOT)).toBeNull()
+    })
   })
 })
 
