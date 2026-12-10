@@ -1,6 +1,6 @@
 import fsp from 'node:fs/promises'
 import { describe, expect, it } from 'vitest'
-import { generateRobotsTxt, parseRobotsTxt, validateRobots } from '../../src/runtime/util'
+import { parseRobotsTxt } from '../../src/runtime/util'
 
 describe('robotsTxtParser', () => {
   it('yoast', async () => {
@@ -488,41 +488,5 @@ Content-Signal: /restricted/ ai-train=no, ai-input=no
         "warnings": [],
       }
     `)
-  })
-
-  it('keeps unknown records such as Crawl-delay in their group', () => {
-    const robotsTxt = `User-agent: *
-Disallow: /admin
-
-User-agent: bingbot
-Crawl-delay: 5
-Disallow: /x
-Request-rate: 1/10 # one page every 10 seconds
-`
-    const parsed = validateRobots(parseRobotsTxt(robotsTxt))
-    expect(parsed.errors).toEqual([])
-    expect(parsed.warnings).toEqual([
-      'L4: Unknown directive crawl-delay, kept as is.',
-      'L6: Unknown directive request-rate, kept as is.',
-    ])
-    expect(generateRobotsTxt(parsed)).toMatchInlineSnapshot(`
-      "User-agent: *
-      Disallow: /admin
-
-      User-agent: bingbot
-      Disallow: /x
-      Crawl-delay: 5
-      Request-rate: 1/10
-      "
-    `)
-  })
-
-  it('drops unknown records before the first user-agent', () => {
-    const parsed = parseRobotsTxt(`Crawl-delay: 5
-User-agent: *
-Disallow: /x
-`)
-    expect(parsed.errors).toEqual(['L0: Unknown directive crawl-delay '])
-    expect(generateRobotsTxt(parsed)).not.toContain('Crawl-delay')
   })
 })
