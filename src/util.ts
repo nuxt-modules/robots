@@ -467,12 +467,66 @@ function combinedRules(groups: RobotsGroupResolved[]): Required<RobotsGroupResol
   return groups.flatMap(g => g._rules || [])
 }
 
+// RFC 9309 2.2.1 allows only letters, `_` and `-` in a product token. Digits are kept too,
+// because real tokens such as `AI2Bot` and `MJ12bot` use them.
+const PRODUCT_TOKEN_RE = /^[\w-]+/
+// a user agent segment that is a product (`Googlebot/2.1`) or a bare token (`Bytespider`)
+const PRODUCT_SEGMENT_RE = /^([\w-]+)(?:\/.*)?$/
+const USER_AGENT_SEPARATOR_RE = /[\s();,]+/
+
+/**
+ * Crawlers that also obey a second robots.txt token when no group names their own token.
+ *
+ * @see https://developers.google.com/crawling/docs/crawlers-fetchers/google-common-crawlers
+ */
+const SECONDARY_PRODUCT_TOKENS: Record<string, string> = {
+  'googlebot-image': 'googlebot',
+  'googlebot-video': 'googlebot',
+  'googlebot-news': 'googlebot',
+  'google-inspectiontool': 'googlebot',
+  'google-cloudvertexbot': 'googlebot',
+  'googleother-image': 'googleother',
+  'googleother-video': 'googleother',
+}
+
+/**
+ * The product token of a group's `User-agent` value, lower-cased. As in Google's parser,
+ * the text after the token is ignored, so `Googlebot/2.1` and `Googlebot*` name `googlebot`.
+ *
+ * @see https://github.com/google/robotstxt/blob/master/robots.cc (`RobotsMatcher::ExtractUserAgent`)
+ */
+function groupProductToken(userAgent: string): string {
+  return PRODUCT_TOKEN_RE.exec(userAgent.trim())?.[0].toLowerCase() || ''
+}
+
+/**
+ * The product tokens a User-Agent header carries, lower-cased: each `Name/version` product
+ * and each bare token in a comment, such as `Googlebot` in
+ * `Mozilla/5.0 (compatible; Googlebot/2.1; +http://www.google.com/bot.html)`.
+ * URLs and emails are not tokens, so `google` in that URL names nothing.
+ */
+function userAgentProductTokens(userAgent: string): string[] {
+  const tokens: string[] = []
+  for (const segment of userAgent.split(USER_AGENT_SEPARATOR_RE)) {
+    const token = PRODUCT_SEGMENT_RE.exec(segment)?.[1]
+    if (token)
+      tokens.push(token.toLowerCase())
+  }
+  return tokens
+}
+
 /**
  * The robots.txt rule deciding a path for a user agent, or `null` when no rule matches.
  *
- * The groups naming the agent's most specific token are combined (`Googlebot-Image` over
- * `Googlebot`). The `*` groups are combined and apply only when no group names the agent
- * (RFC 9309 2.2.1). The agent never reads the other groups.
+ * A group names the agent when one of its tokens equals a product token of the User-Agent
+ * header, ignoring case (RFC 9309 2.2.1). `Google` does not name `Googlebot`. The groups naming
+ * the agent are combined. When none does, a crawler with a second token in Google's crawler
+ * list uses the groups naming that token, so `Googlebot-Image` obeys `Googlebot`. The `*`
+ * groups are combined and apply only when no group names the agent. The agent never reads
+ * the other groups.
+ *
+ * Google's parser takes the crawler's token from the crawler itself. This function reads it
+ * from the User-Agent header instead.
  *
  * @see https://www.rfc-editor.org/rfc/rfc9309#section-2.2.1
  * @see https://developers.google.com/search/docs/crawling-indexing/robots/robots_txt#order-of-precedence-for-user-agents
@@ -484,15 +538,13 @@ export function matchRobotsTxtRule(
   options?: { skipRootDisallow?: boolean },
 ): { allow: boolean, line: string } | null {
   const resolved = groups.map(resolveGroup)
-  const agent = userAgent?.toLowerCase()
-  const longest = (tokens: string[]) => tokens.reduce((a, b) => b.length > a.length
-    ? b
-    : a, '')
-  // the agent a group names: the longest of its tokens found in the user agent string
-  const namedAgent = (group: RobotsGroupResolved) => agent
-    ? longest(group.userAgent.map(ua => ua.toLowerCase()).filter(ua => !!ua && agent.includes(ua)))
-    : ''
-  const named = resolved.filter(g => namedAgent(g))
+  const agentTokens = userAgent
+    ? userAgentProductTokens(userAgent)
+    : []
+  const naming = (tokens: string[]) => tokens.length
+    ? resolved.filter(g => g.userAgent.some(ua => tokens.includes(groupProductToken(ua))))
+    : []
+  const secondaryTokens = agentTokens.map(t => SECONDARY_PRODUCT_TOKENS[t]).filter((t): t is string => !!t)
   const wildcard = resolved.filter(g => g.userAgent.includes('*'))
   const applicable = (rules: Required<RobotsGroupResolved>['_rules']) => options?.skipRootDisallow
     ? rules.filter(r => r.pattern !== '/')
@@ -502,11 +554,12 @@ export function matchRobotsTxtRule(
     line: `${rule.allow ? 'Allow' : 'Disallow'}: ${rule.pattern}`,
   })
 
-  // the agent's own groups: those naming its most specific token, so `Googlebot-Image` over `Googlebot`
-  const ownAgent = longest(named.map(namedAgent))
-  const own = named.length
-    ? named.filter(g => namedAgent(g) === ownAgent)
-    : wildcard
+  // the agent's own groups first, so `Googlebot-Image` over `Googlebot`
+  let own = naming(agentTokens)
+  if (!own.length)
+    own = naming(secondaryTokens)
+  if (!own.length)
+    own = wildcard
   const rule = matchPathToRule(path, applicable(combinedRules(own)))
   return rule
     ? toMatch(rule)
