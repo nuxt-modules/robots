@@ -29,4 +29,11 @@ describe('files emitted', async () => {
     expect(robotsTxt).toContain('Disallow: /test$')
     expect(robotsTxt).toContain('User-agent: bingbot\nCrawl-delay: 5\nDisallow: /x')
   })
+
+  it('keeps AI preference lines under their user-agent line', async () => {
+    const robotsTxt = await (await fetch('/robots.txt')).text()
+    expect(robotsTxt).toContain('User-agent: GPTBot\nContent-Usage: train-ai=n\nUser-agent: CCBot\nDisallow: /private\n')
+    // a group with only AI preference lines is kept, and no other group follows it
+    expect(robotsTxt).toMatch(/User-agent: ClaudeBot\nContent-Signal: ai-train=no\n(?!User-agent)/)
+  })
 })
