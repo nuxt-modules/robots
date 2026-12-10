@@ -180,13 +180,14 @@ export function parseRobotsTxt(s: string): ParsedRobotsTxt {
         currentGroup.contentSignal.push(val)
         break
       default:
-        // RFC 9309 2.2.4: crawlers may read other records, such as Crawl-delay, so keep them in their group
+        // RFC 9309 2.2.4: crawlers may read other records, such as Crawl-delay, so keep them under the user-agent line they follow
         if (currentGroup.userAgent.length) {
           currentGroup.otherRecords = currentGroup.otherRecords || []
-          currentGroup.otherRecords.push(`${line.substring(0, sepIndex).trim()}: ${val}`)
-          // the record belongs to this group's agents only, so a later user-agent starts a new group
-          createNewGroup = true
-          warnings.push(`L${ln}: Unknown directive ${rule}, kept as is.`)
+          currentGroup.otherRecords.push({
+            userAgentIndex: currentGroup.userAgent.length - 1,
+            line: `${line.substring(0, sepIndex).trim()}: ${val}`,
+          })
+          warnings.push(`L${ln}: Unknown directive ${rule}. Robots does not interpret it.`)
         }
         else {
           errors.push(`L${ln}: Unknown directive ${rule} `)
@@ -384,8 +385,7 @@ export function matchPathToRule(path: string, _rules: Required<RobotsGroupResolv
 export function validateRobots(robotsTxt: ParsedRobotsTxt) {
   // 1. check that the include / exclude is either empty or starts with a slash OR a wildcard
   robotsTxt.groups = robotsTxt.groups.filter((group) => {
-    // a group may hold only records Robots does not interpret, such as Crawl-delay
-    if (!group.allow.length && !group.disallow.length && !group.otherRecords?.length) {
+    if (!group.allow.length && !group.disallow.length) {
       robotsTxt.errors.push(`Group "${group.userAgent.join(', ')}" has no allow or disallow rules. You must provide one of either.`)
       return false
     }
@@ -473,9 +473,15 @@ export function generateRobotsTxt({ groups, sitemaps }: { groups: RobotsGroupRes
     // add the comments
     for (const comment of group.comment || [])
       lines.push(`# ${comment}`)
-    // add the user agent
-    for (const userAgent of group.userAgent || ['*'])
+    // add the user agent, with any record Robots does not interpret under the line it followed
+    const userAgents = group.userAgent || ['*']
+    userAgents.forEach((userAgent, i) => {
       lines.push(`User-agent: ${userAgent}`)
+      for (const record of group.otherRecords || []) {
+        if (Math.min(record.userAgentIndex, userAgents.length - 1) === i)
+          lines.push(record.line)
+      }
+    })
 
     // add the allow rules
     for (const allow of group.allow || [])
@@ -498,10 +504,6 @@ export function generateRobotsTxt({ groups, sitemaps }: { groups: RobotsGroupRes
     // See: https://www.ietf.org/archive/id/draft-romm-aipref-contentsignals-00.html
     for (const contentSignal of group.contentSignal || [])
       lines.push(`Content-Signal: ${contentSignal}`)
-
-    // records Robots does not interpret, such as Crawl-delay, as written in the merged robots.txt
-    for (const record of group.otherRecords || [])
-      lines.push(record)
 
     lines.push('') // seperator
   }

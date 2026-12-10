@@ -382,7 +382,7 @@ Disallow: /foo
 Unknown: /bar
     `)
     expect(parsed.errors).toEqual([])
-    expect(parsed.warnings).toEqual(['L3: Unknown directive unknown, kept as is.'])
+    expect(parsed.warnings).toEqual(['L3: Unknown directive unknown. Robots does not interpret it.'])
   })
 
   it('comments do not error', async () => {

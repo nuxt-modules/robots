@@ -27,6 +27,6 @@ describe('files emitted', async () => {
   it('keeps records Robots does not interpret, such as Crawl-delay', async () => {
     const robotsTxt = await (await fetch('/robots.txt')).text()
     expect(robotsTxt).toContain('Disallow: /test$')
-    expect(robotsTxt).toContain('User-agent: bingbot\nDisallow: /x\nCrawl-delay: 5')
+    expect(robotsTxt).toContain('User-agent: bingbot\nCrawl-delay: 5\nDisallow: /x')
   })
 })

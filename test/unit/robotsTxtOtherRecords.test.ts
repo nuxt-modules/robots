@@ -14,19 +14,50 @@ Request-rate: 1/10 # one page every 10 seconds
     const parsed = validateRobots(parseRobotsTxt(robotsTxt))
     expect(parsed.errors).toEqual([])
     expect(parsed.warnings).toEqual([
-      'L4: Unknown directive crawl-delay, kept as is.',
-      'L6: Unknown directive request-rate, kept as is.',
+      'L4: Unknown directive crawl-delay. Robots does not interpret it.',
+      'L6: Unknown directive request-rate. Robots does not interpret it.',
     ])
-    expect(generateRobotsTxt(parsed)).toMatchInlineSnapshot(`
-      "User-agent: *
-      Disallow: /admin
+    expect(generateRobotsTxt(parsed)).toBe(`User-agent: *
+Disallow: /admin
 
-      User-agent: bingbot
-      Disallow: /x
-      Crawl-delay: 5
-      Request-rate: 1/10
-      "
-    `)
+User-agent: bingbot
+Crawl-delay: 5
+Request-rate: 1/10
+Disallow: /x
+`)
+  })
+
+  it('keeps the groups as they are and writes a record under its user-agent line', () => {
+    const robotsTxt = `User-agent: *
+Crawl-delay: 5
+User-agent: Googlebot
+Disallow: /private
+`
+    const parsed = validateRobots(parseRobotsTxt(robotsTxt))
+    expect(parsed.groups.map(g => [g.userAgent, g.disallow])).toEqual([
+      [
+        ['*', 'Googlebot'],
+        ['/private'],
+      ],
+    ])
+    expect(generateRobotsTxt(parsed)).toBe(robotsTxt)
+  })
+
+  it('does not move a record to a later user-agent', () => {
+    const parsed = validateRobots(parseRobotsTxt(`User-agent: dotbot
+Crawl-delay: 10
+
+User-agent: *
+Disallow: /admin
+`))
+    expect(parsed.groups.map(g => g.userAgent)).toEqual([
+      ['dotbot', '*'],
+    ])
+    expect(generateRobotsTxt(parsed)).toBe(`User-agent: dotbot
+Crawl-delay: 10
+User-agent: *
+Disallow: /admin
+`)
   })
 
   it('drops unknown records before the first user-agent', () => {
@@ -38,27 +69,14 @@ Disallow: /x
     expect(generateRobotsTxt(parsed)).not.toContain('Crawl-delay')
   })
 
-  it('keeps a record in a group without rules for that group only', () => {
-    const robotsTxt = `User-agent: dotbot
-Crawl-delay: 10
-
-User-agent: *
-Disallow: /admin
-`
-    const parsed = validateRobots(parseRobotsTxt(robotsTxt))
-    expect(parsed.errors).toEqual([])
-    expect(generateRobotsTxt(parsed)).toBe(robotsTxt)
-  })
-
-  it('keeps a record in the last group when that group has no rules', () => {
-    const robotsTxt = `User-agent: *
+  it('drops a group with only unknown records, as before', () => {
+    const parsed = validateRobots(parseRobotsTxt(`User-agent: *
 Disallow: /admin
 
 User-agent: dotbot
 Crawl-delay: 10
-`
-    const parsed = validateRobots(parseRobotsTxt(robotsTxt))
-    expect(parsed.errors).toEqual([])
-    expect(generateRobotsTxt(parsed)).toBe(robotsTxt)
+`))
+    expect(parsed.errors).toEqual(['Group "dotbot" has no allow or disallow rules. You must provide one of either.'])
+    expect(generateRobotsTxt(parsed)).not.toContain('dotbot')
   })
 })
