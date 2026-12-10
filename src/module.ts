@@ -1,7 +1,7 @@
 import type { FileAfterParseHook } from '@nuxt/content'
 import type { NuxtPage } from 'nuxt/schema'
 import type { Arrayable, AutoI18nConfig, NuxtRobotsRuntimeConfig, RobotsGroupInput, RobotsGroupResolved } from './util'
-import { readFileSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
 import fsp, { readFile } from 'node:fs/promises'
 import { relative } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
@@ -473,9 +473,16 @@ export default defineNuxtModule<ModuleOptions>({
         }
         // merge in with config
         config.sitemap = [...new Set([...asArray(config.sitemap), ...parsedRobotsTxt.sitemaps])]
-        if (usingRobotsTxtPath === publicRobotsTxtPath) {
+        const movedRobotsTxtPath = resolve(nuxt.options.rootDir, nuxt.options.dir.public, '_robots.txt')
+        // never replace a different `_robots.txt`, the user would lose its rules
+        if (usingRobotsTxtPath === publicRobotsTxtPath && existsSync(movedRobotsTxtPath) && readFileSync(movedRobotsTxtPath, 'utf-8') !== robotsTxt) {
+          logger.warn('Your `./public/robots.txt` was not moved, because `./public/_robots.txt` already exists with different rules.')
+          logger.info('Until you fix this, `/robots.txt` serves `./public/robots.txt` as a static file. The generated rules are not served.')
+          logger.info('To fix this, merge the rules into `./public/_robots.txt`, then delete `./public/robots.txt`.')
+        }
+        else if (usingRobotsTxtPath === publicRobotsTxtPath) {
           // we need to move their robots.txt to _robots.txt
-          await fsp.rename(usingRobotsTxtPath, resolve(nuxt.options.rootDir, nuxt.options.dir.public, '_robots.txt'))
+          await fsp.rename(usingRobotsTxtPath, movedRobotsTxtPath)
           logger.warn('Your robots.txt file was moved to `./public/_robots.txt` to avoid conflicts.')
           const extraPaths: string[] = []
           // use validPaths
