@@ -56,6 +56,11 @@ export const ROBOT_DIRECTIVE_VALUES = {
   nofollow: 'nofollow',
   none: 'none',
   all: 'all',
+  // Google rules, see https://developers.google.com/search/docs/crawling-indexing/robots-meta-tag#directives
+  nosnippet: 'nosnippet',
+  indexifembedded: 'indexifembedded',
+  notranslate: 'notranslate',
+  noimageindex: 'noimageindex',
   // Non-standard directives (not part of official robots spec)
   noai: 'noai',
   noimageai: 'noimageai',
@@ -175,7 +180,18 @@ export function parseRobotsTxt(s: string): ParsedRobotsTxt {
         currentGroup.contentSignal.push(val)
         break
       default:
-        errors.push(`L${ln}: Unknown directive ${rule} `)
+        // RFC 9309 2.2.4: crawlers may read other records, such as Crawl-delay, so keep them under the user-agent line they follow
+        if (currentGroup.userAgent.length) {
+          currentGroup.otherRecords = currentGroup.otherRecords || []
+          currentGroup.otherRecords.push({
+            userAgentIndex: currentGroup.userAgent.length - 1,
+            line: `${line.substring(0, sepIndex).trim()}: ${val}`,
+          })
+          warnings.push(`L${ln}: Unknown directive ${rule}. Robots does not interpret it.`)
+        }
+        else {
+          errors.push(`L${ln}: Unknown directive ${rule} `)
+        }
         break
     }
   }
@@ -191,7 +207,18 @@ export function parseRobotsTxt(s: string): ParsedRobotsTxt {
   }
 }
 
-function validateContentPreferenceRules(rules: string[], directiveName: string, validCategories: string[], validValues: string[], example: string, errors: string[]) {
+/**
+ * Content-Usage categories from the IETF aipref vocabulary.
+ * @see https://datatracker.ietf.org/doc/draft-ietf-aipref-vocab/08/
+ */
+const CONTENT_USAGE_CATEGORIES = ['train-ai', 'ai-use', 'search']
+/** Categories that earlier drafts defined. Compliant crawlers ignore them, so they warn instead of fail. */
+const CONTENT_USAGE_REMOVED_CATEGORIES = new Map<string, string>([
+  ['bots', `Valid categories: ${CONTENT_USAGE_CATEGORIES.join(', ')}.`],
+  ['ai-output', 'Use "ai-use" instead.'],
+])
+
+function validateContentPreferenceRules(rules: string[], directiveName: string, validCategories: string[], validValues: string[], example: string, errors: string[], warnings: string[] = [], removedCategories = new Map<string, string>()) {
   rules.forEach((rule) => {
     if (rule === '') {
       errors.push(`${directiveName} rule cannot be empty.`)
@@ -204,7 +231,11 @@ function validateContentPreferenceRules(rules: string[], directiveName: string, 
     const validatePreferences = (preferences: string[]) => {
       preferences.forEach((pref) => {
         const [category, value] = pref.split('=').map(s => s.trim())
-        if (!validCategories.includes(category || '')) {
+        const removed = removedCategories.get(category || '')
+        if (removed) {
+          warnings.push(`${directiveName} category "${category}" is no longer in the IETF vocabulary. Crawlers ignore it. ${removed}`)
+        }
+        else if (!validCategories.includes(category || '')) {
           errors.push(`${directiveName} category "${category}" is invalid. Valid categories: ${validCategories.join(', ')}.`)
         }
         if (!validValues.includes(value || '')) {
@@ -276,7 +307,7 @@ function validateGroupRules(group: ParsedRobotsTxt['groups'][number], errors: st
   })
 
   if (group.contentUsage) {
-    validateContentPreferenceRules(group.contentUsage, 'Content-Usage', ['bots', 'train-ai', 'ai-output', 'search'], ['y', 'n'], 'train-ai=n', errors)
+    validateContentPreferenceRules(group.contentUsage, 'Content-Usage', CONTENT_USAGE_CATEGORIES, ['y', 'n'], 'train-ai=n', errors, warnings, CONTENT_USAGE_REMOVED_CATEGORIES)
   }
 
   if (group.contentSignal) {
@@ -554,9 +585,15 @@ export function generateRobotsTxt({ groups, sitemaps }: { groups: RobotsGroupRes
     // add the comments
     for (const comment of group.comment || [])
       lines.push(`# ${comment}`)
-    // add the user agent
-    for (const userAgent of group.userAgent || ['*'])
+    // add the user agent, with any record Robots does not interpret under the line it followed
+    const userAgents = group.userAgent || ['*']
+    userAgents.forEach((userAgent, i) => {
       lines.push(`User-agent: ${userAgent}`)
+      for (const record of group.otherRecords || []) {
+        if (Math.min(record.userAgentIndex, userAgents.length - 1) === i)
+          lines.push(record.line)
+      }
+    })
 
     // add the allow rules
     for (const allow of group.allow || [])
@@ -803,6 +840,10 @@ export function robotsDirectivesFromObject(obj: Record<string, any>): string[] {
     // Handle max-video-preview
     else if (key === 'max-video-preview' && typeof value === 'number') {
       directives.push(formatMaxVideoPreview(value))
+    }
+    // Handle unavailable_after, a date such as `2027-01-01`
+    else if (key === 'unavailable_after' && typeof value === 'string' && value) {
+      directives.push(`unavailable_after: ${value}`)
     }
   }
   return directives

@@ -5,14 +5,36 @@ import { getQuery } from 'nuxt/server'
 import { getSiteConfig, getSiteIndexable } from '#site-config/server'
 import { useRuntimeConfigNuxtRobots } from './useRuntimeConfigNuxtRobots'
 
+/**
+ * Whether the request previews production with `?mockProductionEnv` (or `=true`). Only works in debug or dev mode.
+ */
+export function isMockProductionEnv(e: RequestEvent): boolean {
+  const { debug } = useRuntimeConfigNuxtRobots(e)
+  if (!debug && !import.meta.dev)
+    return false
+  const value = getQuery(e).mockProductionEnv
+  return String(value) === 'true' || value === ''
+}
+
+/**
+ * The site decision when it doesn't come from Site Config: `false` for a wildcard `Disallow: /`,
+ * `true` for a production preview. Otherwise `undefined`, and Site Config decides.
+ */
+export function getSiteIndexableOverride(e: RequestEvent): boolean | undefined {
+  const { groups } = useRuntimeConfigNuxtRobots(e)
+  if ((groups as ParsedRobotsTxt['groups']).some(g => g.userAgent.includes('*') && g.disallow.includes('/')))
+    return false
+  if (isMockProductionEnv(e))
+    return true
+}
+
 export function getSiteRobotConfig(e: RequestEvent): { indexable: boolean, hints: string[] } {
 // move towards deprecating indexable
-  const query = getQuery(e)
   const hints: string[] = []
   const { groups, debug } = useRuntimeConfigNuxtRobots(e)
   let indexable = getSiteIndexable(e)
   // allow previewing with ?mockProductionEnv
-  const queryIndexableEnabled = String(query.mockProductionEnv) === 'true' || query.mockProductionEnv === ''
+  const queryIndexableEnabled = isMockProductionEnv(e)
   if ((debug || import.meta.dev)) {
     const indexableSource = getSiteConfig(e, { debug: true })._context?.indexable
     if (queryIndexableEnabled) {

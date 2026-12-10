@@ -24,6 +24,14 @@ export interface RobotDirectives {
   'none': boolean
   /** Allows all indexing and following (equivalent to index, follow) */
   'all': boolean
+  /** Prevents a text snippet or video preview in search results */
+  'nosnippet': boolean
+  /** Allows indexing of the page content when it is embedded in another page with an iframe, even with `noindex` */
+  'indexifembedded': boolean
+  /** Prevents search engines from offering a translation of the page in search results */
+  'notranslate': boolean
+  /** Prevents search engines from indexing images on the page */
+  'noimageindex': boolean
   /** Non-standard: Requests AI crawlers not to use content for training */
   'noai': boolean
   /** Non-standard: Requests AI crawlers not to use images for training */
@@ -34,6 +42,8 @@ export interface RobotDirectives {
   'max-snippet': number
   /** Controls the maximum video preview length in seconds (-1 for no limit) */
   'max-video-preview': number
+  /** Removes the page from search results after this date, in a format such as ISO 8601 (`2027-01-01`) */
+  'unavailable_after': string
 }
 
 /**
@@ -63,17 +73,19 @@ export type ContentSignalValue = 'yes' | 'no'
 
 /**
  * Content-Usage categories (IETF aipref-vocab)
- * @see https://ietf-wg-aipref.github.io/drafts/draft-ietf-aipref-vocab.html
+ * @see https://datatracker.ietf.org/doc/draft-ietf-aipref-vocab/08/
  */
 export interface ContentUsagePreferences {
-  /** Automated Processing */
-  'bots'?: ContentUsageValue
-  /** Foundation Model Production */
+  /** AI Training: using content to change the learned parameters of a generative AI model */
   'train-ai'?: ContentUsageValue
-  /** AI Output */
-  'ai-output'?: ContentUsageValue
-  /** Search */
+  /** AI Use: using content as input to a generative AI model, when the user did not provide it directly */
+  'ai-use'?: ContentUsageValue
+  /** Search: using content in an application whose main purpose is to select content */
   'search'?: ContentUsageValue
+  /** @deprecated Removed from the IETF vocabulary. Crawlers ignore it. */
+  'bots'?: ContentUsageValue
+  /** @deprecated Removed from the IETF vocabulary. Crawlers ignore it. Use `ai-use` instead. */
+  'ai-output'?: ContentUsageValue
 }
 
 /**
@@ -126,6 +138,12 @@ export interface RobotsGroupResolved {
   contentUsage?: string[]
   // https://contentsignals.org/
   contentSignal?: string[]
+  /**
+   * Lines from a merged robots.txt that Robots does not interpret, such as `Crawl-delay: 5`.
+   * Each line is written back unchanged, under the user-agent line at `userAgentIndex`.
+   * @see https://www.rfc-editor.org/rfc/rfc9309.html#section-2.2.4
+   */
+  otherRecords?: { userAgentIndex: number, line: string }[]
   // nuxt-simple-robots internals
   _skipI18n?: boolean
   // runtime optimization

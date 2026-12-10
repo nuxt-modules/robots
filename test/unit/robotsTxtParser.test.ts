@@ -374,17 +374,15 @@ describe('robotsTxtParser', () => {
     `)
   })
 
-  it('collects errors', async () => {
+  it('collects unknown directives as warnings', async () => {
     // read fixture startgroupRobots.txt
-    expect(parseRobotsTxt(`
+    const parsed = parseRobotsTxt(`
 User-Agent: *
 Disallow: /foo
 Unknown: /bar
-    `).errors).toMatchInlineSnapshot(`
-      [
-        "L3: Unknown directive unknown ",
-      ]
     `)
+    expect(parsed.errors).toEqual([])
+    expect(parsed.warnings).toEqual(['L3: Unknown directive unknown. Robots does not interpret it.'])
   })
 
   it('comments do not error', async () => {

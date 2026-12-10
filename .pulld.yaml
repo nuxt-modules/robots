@@ -1,7 +1,12 @@
-# Octorun pull request review configuration for nuxt-modules/robots.
+# Pulld pull request review configuration for nuxt-modules/robots.
 # Enables Stage 0 PR Gate, shadow Stage 1 Direction scoring, and live Stage 2
 # bundle-size / CPU-time checks on runtime source.
 version: 1
+preset: strict
+
+prConformance:
+  authors:
+    - harlan-zw
 
 review:
   roles:
