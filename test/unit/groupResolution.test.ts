@@ -151,10 +151,11 @@ describe('matchRobotsTxtRule', () => {
     // an agent no group names gets the combined * groups
     expect(match(txt, '/?q=1')).toEqual({ allow: false, line: 'Disallow: /?q=' })
   })
-  it('keeps comparing the fallback * rules as written', () => {
-    const txt = 'User-agent: Bingbot\nDisallow: /g\n\nUser-agent: *\nDisallow: /中文'
-    expect(match(txt, '/%E4%B8%AD%E6%96%87', BINGBOT)).toBeNull()
+  it('compares the fallback * rules percent-encoded', () => {
+    const txt = 'User-agent: Bingbot\nDisallow: /g\n\nUser-agent: *\nDisallow: /中文\nAllow: /中文/%e5%85%ac'
+    expect(match(txt, '/%E4%B8%AD%E6%96%87', BINGBOT)).toEqual({ allow: false, line: 'Disallow: /中文' })
     expect(match(txt, '/中文', BINGBOT)).toEqual({ allow: false, line: 'Disallow: /中文' })
+    expect(match(txt, '/中文/公', BINGBOT)).toEqual({ allow: true, line: 'Allow: /中文/%e5%85%ac' })
     expect(match(txt, '/%E4%B8%AD%E6%96%87')).toEqual({ allow: false, line: 'Disallow: /中文' })
   })
   it('keeps the `Disallow: /` shortcut of the fallback * groups', () => {

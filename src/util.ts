@@ -420,7 +420,7 @@ function combinedRules(groups: RobotsGroupResolved[]): Required<RobotsGroupResol
  * The groups naming the agent's most specific token are combined (`Googlebot-Image` over
  * `Googlebot`), and so are the `*` groups when no group names it (RFC 9309 2.2.1). When none of
  * their rules match, the other groups naming the agent and then the `*` groups are checked one
- * at a time, unchanged from earlier releases.
+ * at a time, as in earlier releases.
  */
 export function matchRobotsTxtRule(
   groups: (RobotsGroupInput | RobotsGroupResolved)[],
@@ -458,7 +458,8 @@ export function matchRobotsTxtRule(
   if (!named.length)
     return null
 
-  // then the less specific groups and the `*` groups, one at a time as in earlier releases
+  // then the less specific groups and the `*` groups, one at a time as in earlier releases,
+  // with paths compared percent-encoded like the agent's own groups
   const rest = [
     ...named.filter(g => !own.includes(g)),
     ...wildcard,
@@ -470,7 +471,7 @@ export function matchRobotsTxtRule(
         line: JSON.stringify(group),
       }
     }
-    const fallback = matchPathToRule(path, applicable(group._rules || []), false)
+    const fallback = matchPathToRule(path, applicable(group._rules || []))
     if (fallback)
       return toMatch(fallback)
   }
