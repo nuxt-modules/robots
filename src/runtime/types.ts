@@ -73,17 +73,19 @@ export type ContentSignalValue = 'yes' | 'no'
 
 /**
  * Content-Usage categories (IETF aipref-vocab)
- * @see https://ietf-wg-aipref.github.io/drafts/draft-ietf-aipref-vocab.html
+ * @see https://datatracker.ietf.org/doc/draft-ietf-aipref-vocab/08/
  */
 export interface ContentUsagePreferences {
-  /** Automated Processing */
-  'bots'?: ContentUsageValue
-  /** Foundation Model Production */
+  /** AI Training: using content to change the learned parameters of a generative AI model */
   'train-ai'?: ContentUsageValue
-  /** AI Output */
-  'ai-output'?: ContentUsageValue
-  /** Search */
+  /** AI Use: using content as input to a generative AI model, when the user did not provide it directly */
+  'ai-use'?: ContentUsageValue
+  /** Search: using content in an application whose main purpose is to select content */
   'search'?: ContentUsageValue
+  /** @deprecated Removed from the IETF vocabulary. Crawlers ignore it. */
+  'bots'?: ContentUsageValue
+  /** @deprecated Removed from the IETF vocabulary. Crawlers ignore it. Use `ai-use` instead. */
+  'ai-output'?: ContentUsageValue
 }
 
 /**
