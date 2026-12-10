@@ -2,9 +2,16 @@ import antfu from '@antfu/eslint-config'
 import harlanzw from 'eslint-plugin-harlanzw'
 
 export default antfu(
-  { type: 'lib', vue: true },
+  {
+    type: 'lib',
+    vue: true,
+    // written by the build from `src/const-bots.ts`
+    ignores: ['src/generated-bot-matcher.ts'],
+  },
   ...harlanzw({
-    base: { ignores: ['docs/**'] },
+    base: {
+      ignores: ['docs/**'],
+    },
     link: true,
     nuxt: true,
     vue: true,
