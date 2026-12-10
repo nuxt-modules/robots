@@ -39,6 +39,7 @@ import {
   ROBOT_DIRECTIVE_VALUES,
   robotsDirectivesFromObject,
   validateRobots,
+  wildcardBlocksAllPaths,
 } from './util.ts'
 
 // Re-export runtime types used in type augmentation templates
@@ -460,8 +461,7 @@ export default defineNuxtModule<ModuleOptions>({
           logger.log('')
         }
         // check if the robots.txt is blocking indexing
-        const wildCardGroups = parsedRobotsTxt.groups.filter((group: any) => asArray(group.userAgent).includes('*'))
-        if (wildCardGroups.some((group: any) => asArray(group.disallow).includes('/'))) {
+        if (wildcardBlocksAllPaths(parsedRobotsTxt.groups)) {
           logger.warn(`The \`./${path}\` is blocking indexing for all environments.`)
           logger.info('It\'s recommended to use the \`indexable\` Site Config to toggle this instead.')
         }
@@ -572,7 +572,7 @@ export default defineNuxtModule<ModuleOptions>({
         const headerRules = resolveRobotsHeaderRules({
           routeRules: nuxt.options.routeRules || {},
           indexable: (typeof useSiteConfig().indexable !== 'undefined' ? String(useSiteConfig().indexable) === 'true' : useSiteConfig().env === 'production')
-            && !config.groups.some(group => asArray(group.userAgent).includes('*') && asArray(group.disallow).includes('/')),
+            && !wildcardBlocksAllPaths(config.groups),
           robotsEnabledValue: config.robotsEnabledValue,
           robotsDisabledValue: config.robotsDisabledValue,
           buildAssetsDir: nuxt.options.app.buildAssetsDir,

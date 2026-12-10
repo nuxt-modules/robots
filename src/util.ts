@@ -353,33 +353,146 @@ function matches(pattern: string, path: string): boolean {
 
   return true
 }
-export function matchPathToRule(path: string, _rules: Required<RobotsGroupResolved>['_rules']): Required<RobotsGroupResolved>['_rules'][number] | null {
-  let matchedRule: Required<RobotsGroupResolved>['_rules'][number] | null = null
+const NEEDS_ESCAPE_RE = /[\u0080-\uFFFF]|%[0-9a-f]{2}/i
+const PERCENT_ESCAPE_RE = /%[0-9a-f]{2}/gi
 
-  const rules = _rules.filter(Boolean) // filter out empty line such as Disallow:
-  const rulesLength = rules.length
-  let i = 0
-  while (i < rulesLength) {
-    const rule = rules[i]
-    if (!rule || !matches(rule.pattern, path)) {
-      i++
+/**
+ * Normalise a robots.txt path or pattern for comparison (RFC 9309 2.2.2): percent-encode
+ * non-ASCII characters and upper-case existing escapes, as Google's reference parser does.
+ */
+export function escapeRobotsPath(path: string): string {
+  if (!NEEDS_ESCAPE_RE.test(path))
+    return path
+  let escaped = ''
+  for (const char of path) {
+    if (char.codePointAt(0)! <= 0x7F) {
+      escaped += char
       continue
     }
+    try {
+      escaped += encodeURIComponent(char)
+    }
+    catch {
+      // a lone surrogate has no UTF-8 form
+      escaped += char
+    }
+  }
+  return escaped.replace(PERCENT_ESCAPE_RE, s => s.toUpperCase())
+}
 
-    if (!matchedRule || rule.pattern.length > matchedRule.pattern.length) {
+export function matchPathToRule(path: string, _rules: Required<RobotsGroupResolved>['_rules'], escape = true): Required<RobotsGroupResolved>['_rules'][number] | null {
+  let matchedRule: Required<RobotsGroupResolved>['_rules'][number] | null = null
+  let matchedLength = -1
+
+  const target = escape
+    ? escapeRobotsPath(path)
+    : path
+  const rules = _rules.filter(Boolean) // filter out empty line such as Disallow:
+  for (const rule of rules) {
+    const pattern = escape
+      ? escapeRobotsPath(rule.pattern)
+      : rule.pattern
+    if (!matches(pattern, target))
+      continue
+    // longest pattern wins; on a tie the allow rule wins
+    if (pattern.length > matchedLength || (pattern.length === matchedLength && rule.allow && !matchedRule!.allow)) {
       matchedRule = rule
+      matchedLength = pattern.length
     }
-    else if (
-      rule.pattern.length === matchedRule.pattern.length
-      && rule.allow
-      && !matchedRule.allow
-    ) {
-      matchedRule = rule
-    }
-    i++
   }
 
   return matchedRule
+}
+
+function resolveGroup(group: RobotsGroupInput | RobotsGroupResolved): RobotsGroupResolved {
+  return (group as RobotsGroupResolved)._rules
+    ? group as RobotsGroupResolved
+    : normalizeGroup(group)
+}
+
+function combinedRules(groups: RobotsGroupResolved[]): Required<RobotsGroupResolved>['_rules'] {
+  return groups.flatMap(g => g._rules || [])
+}
+
+/**
+ * The robots.txt rule deciding a path for a user agent, or `null` when no rule matches.
+ *
+ * The groups naming the agent's most specific token are combined (`Googlebot-Image` over
+ * `Googlebot`), and so are the `*` groups when no group names it (RFC 9309 2.2.1). When none of
+ * their rules match, the other groups naming the agent and then the `*` groups are checked one
+ * at a time, as in earlier releases.
+ */
+export function matchRobotsTxtRule(
+  groups: (RobotsGroupInput | RobotsGroupResolved)[],
+  path: string,
+  userAgent?: string,
+  options?: { skipRootDisallow?: boolean },
+): { allow: boolean, line: string } | null {
+  const resolved = groups.map(resolveGroup)
+  const agent = userAgent?.toLowerCase()
+  const longest = (tokens: string[]) => tokens.reduce((a, b) => b.length > a.length
+    ? b
+    : a, '')
+  // the agent a group names: the longest of its tokens found in the user agent string
+  const namedAgent = (group: RobotsGroupResolved) => agent
+    ? longest(group.userAgent.map(ua => ua.toLowerCase()).filter(ua => !!ua && agent.includes(ua)))
+    : ''
+  const named = resolved.filter(g => namedAgent(g))
+  const wildcard = resolved.filter(g => g.userAgent.includes('*'))
+  const applicable = (rules: Required<RobotsGroupResolved>['_rules']) => options?.skipRootDisallow
+    ? rules.filter(r => r.pattern !== '/')
+    : rules
+  const toMatch = (rule: { pattern: string, allow: boolean }) => ({
+    allow: rule.allow,
+    line: `${rule.allow ? 'Allow' : 'Disallow'}: ${rule.pattern}`,
+  })
+
+  // the agent's own groups: those naming its most specific token, so `Googlebot-Image` over `Googlebot`
+  const ownAgent = longest(named.map(namedAgent))
+  const own = named.length
+    ? named.filter(g => namedAgent(g) === ownAgent)
+    : wildcard
+  const rule = matchPathToRule(path, applicable(combinedRules(own)))
+  if (rule)
+    return toMatch(rule)
+  if (!named.length)
+    return null
+
+  // then the less specific groups and the `*` groups, one at a time as in earlier releases,
+  // with paths compared percent-encoded like the agent's own groups
+  const rest = [
+    ...named.filter(g => !own.includes(g)),
+    ...wildcard,
+  ]
+  for (const group of rest) {
+    if (!options?.skipRootDisallow && group._indexable === false) {
+      return {
+        allow: false,
+        line: JSON.stringify(group),
+      }
+    }
+    const fallback = matchPathToRule(path, applicable(group._rules || []))
+    if (fallback)
+      return toMatch(fallback)
+  }
+  return null
+}
+
+/**
+ * Whether the `*` groups block the whole site: one of them has `Disallow: /`, and the
+ * combined `*` rules still disallow the root. Rules that allow the root back, such as
+ * `Disallow: /` + `Allow: /$`, leave the site indexable.
+ */
+export function wildcardBlocksAllPaths(groups: (RobotsGroupInput | RobotsGroupResolved)[]): boolean {
+  // read `disallow` / `allow` rather than `_rules`, which is stale once a group is edited after normalising
+  const wildcard = groups.filter(g => asArray(g.userAgent).includes('*'))
+  if (!wildcard.some(g => asArray(g.disallow).includes('/')))
+    return false
+  const rules = wildcard.flatMap(g => [
+    ...asArray(g.disallow).filter(Boolean).map((pattern: string) => ({ pattern, allow: false })),
+    ...asArray(g.allow).filter(Boolean).map((pattern: string) => ({ pattern, allow: true })),
+  ])
+  return matchPathToRule('/', rules)?.allow === false
 }
 
 export function validateRobots(robotsTxt: ParsedRobotsTxt) {

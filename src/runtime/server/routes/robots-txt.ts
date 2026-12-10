@@ -1,5 +1,5 @@
 import type { HookRobotsConfigContext, HookRobotsTxtContext, RobotsRouteRuleConfig } from '../../types'
-import { asArray, generateRobotsTxt, isNoIndexRule, normaliseRobotsRouteRule } from '@nuxtjs/robots/util'
+import { asArray, generateRobotsTxt, isNoIndexRule, normaliseRobotsRouteRule, wildcardBlocksAllPaths } from '@nuxtjs/robots/util'
 import { defineEventHandler, useRuntimeConfig } from 'nuxt/server'
 import { useNitroApp } from '#nuxtseo/nitro'
 import { withSiteUrl } from '#site-config/server'
@@ -45,7 +45,7 @@ export default defineEventHandler(async (e) => {
     const routeRules = (useRuntimeConfig().nitro?.routeRules || {}) as Record<string, RobotsRouteRuleConfig | undefined>
     const catchAllRule = normaliseRobotsRouteRule(routeRules['/**'])
     const hasAllowRule = Object.values(routeRules).some(rules => normaliseRobotsRouteRule(rules)?.allow === true)
-    const siteIndexable = indexable && !robotsTxtCtx.groups.some(group => group.userAgent.includes('*') && group.disallow.includes('/')) && !(catchAllRule?.allow === false && isNoIndexRule(catchAllRule.rule || robotsDisabledValue) && !hasAllowRule)
+    const siteIndexable = indexable && !wildcardBlocksAllPaths(robotsTxtCtx.groups) && !(catchAllRule?.allow === false && isNoIndexRule(catchAllRule.rule || robotsDisabledValue) && !hasAllowRule)
     robotsTxt = [
       `# START nuxt-robots (${siteIndexable ? 'indexable' : 'indexing disabled'})`,
       robotsTxt,
