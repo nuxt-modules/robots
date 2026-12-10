@@ -180,7 +180,15 @@ export function parseRobotsTxt(s: string): ParsedRobotsTxt {
         currentGroup.contentSignal.push(val)
         break
       default:
-        errors.push(`L${ln}: Unknown directive ${rule} `)
+        // RFC 9309 2.2.4: crawlers may read other records, such as Crawl-delay, so keep them in their group
+        if (currentGroup.userAgent.length) {
+          currentGroup.otherRecords = currentGroup.otherRecords || []
+          currentGroup.otherRecords.push(`${line.substring(0, sepIndex).trim()}: ${val}`)
+          warnings.push(`L${ln}: Unknown directive ${rule}, kept as is.`)
+        }
+        else {
+          errors.push(`L${ln}: Unknown directive ${rule} `)
+        }
         break
     }
   }
@@ -487,6 +495,10 @@ export function generateRobotsTxt({ groups, sitemaps }: { groups: RobotsGroupRes
     // See: https://www.ietf.org/archive/id/draft-romm-aipref-contentsignals-00.html
     for (const contentSignal of group.contentSignal || [])
       lines.push(`Content-Signal: ${contentSignal}`)
+
+    // records Robots does not interpret, such as Crawl-delay, as written in the merged robots.txt
+    for (const record of group.otherRecords || [])
+      lines.push(record)
 
     lines.push('') // seperator
   }
