@@ -15,14 +15,18 @@ describe('mapPathForI18nPages', () => {
   it('keeps the default path beside translated paths', () => {
     expect(mapPathForI18nPages('/about', {
       ...i18n,
-      pages: { about: { fr: '/a-propos' } },
+      pages: {
+        about: { fr: '/a-propos' },
+      },
     })).toEqual(['/about', '/fr/a-propos'])
   })
 
   it('keeps the default path when a translation is disabled', () => {
     expect(mapPathForI18nPages('/about', {
       ...i18n,
-      pages: { about: { fr: false } },
+      pages: {
+        about: { fr: false },
+      },
     })).toEqual(['/about'])
   })
 })
@@ -32,11 +36,21 @@ describe('multi-domain rules', () => {
     ...i18n,
     multiDomainLocales: true,
     locales: [
-      { code: 'en', domains: ['en.example', 'de.example'], defaultForDomains: ['en.example'] },
-      { code: 'de', domains: ['de.example'], defaultForDomains: ['de.example'] },
+      {
+        code: 'en',
+        domains: ['en.example', 'de.example'],
+        defaultForDomains: ['en.example'],
+      },
+      {
+        code: 'de',
+        domains: ['de.example'],
+        defaultForDomains: ['de.example'],
+      },
       { code: 'fr' },
     ],
-    pages: { private: { en: '/private', de: '/privat', fr: '/prive' } },
+    pages: {
+      private: { en: '/private', de: '/privat', fr: '/prive' },
+    },
   }
 
   it('seeds the unprefixed path when no host defaults to the global default locale', () => {
@@ -45,9 +59,15 @@ describe('multi-domain rules', () => {
       multiDomainLocales: true,
       locales: [
         { code: 'en' },
-        { code: 'de', domains: ['de.example'], defaultForDomains: ['de.example'] },
+        {
+          code: 'de',
+          domains: ['de.example'],
+          defaultForDomains: ['de.example'],
+        },
       ],
-      pages: { private: { en: '/private', de: '/privat' } },
+      pages: {
+        private: { en: '/private', de: '/privat' },
+      },
     })).toContain('/private')
   })
 
@@ -59,20 +79,47 @@ describe('multi-domain rules', () => {
   it.each(['prefix_except_default', 'prefix_and_default'] as const)('includes translated paths across host defaults with %s', (strategy) => {
     expect(new Set(mapPathForI18nPages('/private', { ...config, strategy }) || []))
       .toEqual(new Set(strategy === 'prefix_and_default'
-        ? ['/private', '/en/private', '/privat', '/de/privat', '/fr/prive']
-        : ['/private', '/en/private', '/privat', '/fr/prive']))
+        ? [
+            '/private',
+            '/en/private',
+            '/privat',
+            '/de/privat',
+            '/fr/prive',
+          ]
+        : [
+            '/private',
+            '/en/private',
+            '/privat',
+            '/fr/prive',
+          ]))
   })
 
   it('retains both prefixes on ambiguous hosts and omits disabled translations', () => {
     expect(mapPathForI18nPages('/private', {
       ...config,
       locales: [
-        { code: 'en', domains: ['en.example'] },
-        { code: 'de', domains: ['shared.example'] },
-        { code: 'fr', domains: ['shared.example'] },
+        {
+          code: 'en',
+          domains: ['en.example'],
+        },
+        {
+          code: 'de',
+          domains: ['shared.example'],
+        },
+        {
+          code: 'fr',
+          domains: ['shared.example'],
+        },
         { code: 'it' },
       ],
-      pages: { private: { en: '/private', de: '/privat', fr: '/prive', it: false } },
+      pages: {
+        private: {
+          en: '/private',
+          de: '/privat',
+          fr: '/prive',
+          it: false,
+        },
+      },
     })).toEqual(['/private', '/de/privat', '/fr/prive'])
   })
 })

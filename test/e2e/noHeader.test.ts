@@ -13,7 +13,9 @@ await setup({
       debug: true,
       header: false,
       contentSignalHeader: true,
-      groups: [{ userAgent: '*', contentSignal: 'ai-train=no' }],
+      groups: [
+        { userAgent: '*', contentSignal: 'ai-train=no' },
+      ],
     },
   },
 })

@@ -12,7 +12,12 @@ await setup({
   nuxtConfig: {
     robots: {
       blockAiBots: 'training',
-      groups: [{ userAgent: ['CustomBot'], disallow: ['/private'] }],
+      groups: [
+        {
+          userAgent: ['CustomBot'],
+          disallow: ['/private'],
+        },
+      ],
     },
   },
 })
@@ -51,8 +56,16 @@ describe('training opt-out', () => {
   })
 
   it('keeps ordinary search crawlers and user fetches indexable', async () => {
-    for (const bot of ['Googlebot', 'OAI-SearchBot', 'ChatGPT-User', 'Claude-SearchBot', 'PerplexityBot']) {
-      const response = await fetch('/', { headers: { 'User-Agent': bot } })
+    for (const bot of [
+      'Googlebot',
+      'OAI-SearchBot',
+      'ChatGPT-User',
+      'Claude-SearchBot',
+      'PerplexityBot',
+    ]) {
+      const response = await fetch('/', {
+        headers: { 'User-Agent': bot },
+      })
       expect(response.headers.get('x-robots-tag')).not.toContain('noindex')
     }
   })

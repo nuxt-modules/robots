@@ -18,9 +18,17 @@ await setup({
 
 describe('a catch-all `robots: false` route rule', () => {
   it('sends the disabled value on every response', async () => {
-    const paths = ['/', '/api/data.json', '/api/dynamic', findBuildAsset()]
+    const paths = [
+      '/',
+      '/api/data.json',
+      '/api/dynamic',
+      findBuildAsset(),
+    ]
     const headers = Object.fromEntries(await Promise.all(paths.map(async path => [path, await fetchRobotsHeaders(path)])))
-    expect(headers).toEqual(Object.fromEntries(paths.map(path => [path, ['noindex, nofollow']])))
+    expect(headers).toEqual(Object.fromEntries(paths.map(path => [
+      path,
+      ['noindex, nofollow'],
+    ])))
   })
   it('labels robots.txt as indexing disabled and keeps crawling allowed', async () => {
     const robotsTxt = await $fetch<string>('/robots.txt')

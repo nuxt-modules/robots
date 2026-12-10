@@ -53,7 +53,10 @@ export function resolveRobotsHeaderRules(input: RobotsHeaderRulesInput): Record<
     return { '/**': input.robotsDisabledValue }
 
   const buildAssetsRoutes = new Map([
-    [withoutTrailingSlash(input.buildAssetsDir), withoutTrailingSlash(input.buildAssetsDir)],
+    [
+      withoutTrailingSlash(input.buildAssetsDir),
+      withoutTrailingSlash(input.buildAssetsDir),
+    ],
     [`${input.buildAssetsDir}**`, `${input.buildAssetsDir}file.js`],
   ])
   const headerRules: Record<string, string> = {}
@@ -73,7 +76,13 @@ export function resolveRobotsHeaderRules(input: RobotsHeaderRulesInput): Record<
   for (const route of noIndexRoutes) {
     if (!allowRoutes.length || !isNoIndexRule(headerRules[route]!))
       continue
-    const matchNoIndexRule = createNitroRouteRuleMatcher<{ rule?: string }>({ nitro: { routeRules: { [route]: { rule: headerRules[route] } } } })
+    const matchNoIndexRule = createNitroRouteRuleMatcher<{ rule?: string }>({
+      nitro: {
+        routeRules: {
+          [route]: { rule: headerRules[route] },
+        },
+      },
+    })
     if (allowRoutes.some(allowRoute => matchNoIndexRule(allowRoute.replaceAll('**', 'x').replaceAll('*', 'x')).rule))
       delete headerRules[route]
   }
@@ -82,9 +91,14 @@ export function resolveRobotsHeaderRules(input: RobotsHeaderRulesInput): Record<
   const userHeaderRules = Object.fromEntries(
     Object.entries(headerRules)
       .filter(([route]) => !buildAssetsRoutes.has(route))
-      .map(([route, rule]) => [route, { rule }]),
+      .map(([route, rule]) => [
+        route,
+        { rule },
+      ]),
   )
-  const matchUserRule = createNitroRouteRuleMatcher<{ rule?: string }>({ nitro: { routeRules: userHeaderRules } })
+  const matchUserRule = createNitroRouteRuleMatcher<{ rule?: string }>({
+    nitro: { routeRules: userHeaderRules },
+  })
   for (const [route, examplePath] of buildAssetsRoutes) {
     const userRule = matchUserRule(examplePath).rule
     if (userRule && isNoIndexRule(userRule))

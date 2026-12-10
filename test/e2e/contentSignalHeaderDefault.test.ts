@@ -9,8 +9,16 @@ await setup({
   build: true,
   server: true,
   nuxtConfig: {
-    robots: { groups: [{ userAgent: '*', contentSignal: 'ai-train=no' }] },
-    routeRules: { '/about': { headers: { 'Content-Signal': 'search=no' } } },
+    robots: {
+      groups: [
+        { userAgent: '*', contentSignal: 'ai-train=no' },
+      ],
+    },
+    routeRules: {
+      '/about': {
+        headers: { 'Content-Signal': 'search=no' },
+      },
+    },
   },
 })
 

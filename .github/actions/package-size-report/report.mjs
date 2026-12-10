@@ -20,7 +20,15 @@ const IGNORED_DIRECTORIES = new Set([
   'test',
   'tests',
 ])
-const PAYLOAD_EXTENSIONS = new Set(['.cjs', '.css', '.js', '.json', '.mjs', '.node', '.wasm'])
+const PAYLOAD_EXTENSIONS = new Set([
+  '.cjs',
+  '.css',
+  '.js',
+  '.json',
+  '.mjs',
+  '.node',
+  '.wasm',
+])
 const GZIP_NOISE_BYTES = 16
 
 function isPayloadFile(path) {
@@ -42,22 +50,29 @@ function cleanRange(value) {
 function formatSize(bytes) {
   if (bytes < 1000)
     return `${bytes} B`
-  if (bytes < 1_000_000)
-    return `${(bytes / 1000).toFixed(bytes < 10_000 ? 1 : 0)} kB`
+  if (bytes < 1_000_000) {
+    return `${(bytes / 1000).toFixed(bytes < 10_000
+      ? 1
+      : 0)} kB`
+  }
   return `${(bytes / 1_000_000).toFixed(2)} MB`
 }
 
 function formatDelta(bytes) {
   if (bytes === 0)
     return '0 B'
-  return `${bytes > 0 ? '+' : '-'}${formatSize(Math.abs(bytes))}`
+  return `${bytes > 0
+    ? '+'
+    : '-'}${formatSize(Math.abs(bytes))}`
 }
 
 function formatPercent(difference, base) {
   if (base <= 0)
     return ''
   const percent = difference / base * 100
-  return ` (${percent > 0 ? '+' : ''}${percent.toFixed(1)}%)`
+  return ` (${percent > 0
+    ? '+'
+    : ''}${percent.toFixed(1)}%)`
 }
 
 function walkDirectories(root, visit) {
@@ -94,7 +109,9 @@ function values(value) {
 }
 
 function referencesDist(packageJson) {
-  const filePatterns = Array.isArray(packageJson.files) ? packageJson.files : []
+  const filePatterns = Array.isArray(packageJson.files)
+    ? packageJson.files
+    : []
   if (filePatterns.some(pattern => pattern === 'dist' || pattern.startsWith('dist/')))
     return true
   return values({
@@ -136,7 +153,9 @@ function measure(files) {
 }
 
 function addMetric(metrics, pkg, id, label, files) {
-  const uniqueFiles = [...new Set(files)].filter(path => existsSync(path) && statSync(path).isFile())
+  const uniqueFiles = [
+    ...new Set(files),
+  ].filter(path => existsSync(path) && statSync(path).isFile())
   if (!uniqueFiles.length)
     return
   metrics.set(`${pkg.relativeDirectory}:${id}`, {
@@ -161,8 +180,11 @@ function parseVersion(value) {
 
 function compareVersions(left, right) {
   for (const key of ['major', 'minor', 'patch']) {
-    if (left[key] !== right[key])
-      return left[key] > right[key] ? 1 : -1
+    if (left[key] !== right[key]) {
+      return left[key] > right[key]
+        ? 1
+        : -1
+    }
   }
   if (left.prerelease === right.prerelease)
     return 0
@@ -182,7 +204,11 @@ function testComparator(version, comparator) {
   if (parts[0] === '*' || parts[0]?.toLowerCase() === 'x')
     return true
 
-  const targetValue = `${parts.map(part => part && !['x', 'X', '*'].includes(part) ? part : '0').join('.')}${match[5] ? `-${match[5]}` : ''}`
+  const targetValue = `${parts.map(part => part && !['x', 'X', '*'].includes(part)
+    ? part
+    : '0').join('.')}${match[5]
+    ? `-${match[5]}`
+    : ''}`
   const target = parseVersion(targetValue)
   if (!target)
     return false
@@ -201,14 +227,30 @@ function testComparator(version, comparator) {
     return version.major === target.major && (!parts[1] || ['x', 'X', '*'].includes(parts[1]) || version.minor === target.minor)
   if (operator === '^') {
     const upper = target.major > 0
-      ? { ...target, major: target.major + 1, minor: 0, patch: 0, prerelease: '' }
+      ? {
+          ...target,
+          major: target.major + 1,
+          minor: 0,
+          patch: 0,
+          prerelease: '',
+        }
       : target.minor > 0
-        ? { ...target, minor: target.minor + 1, patch: 0, prerelease: '' }
+        ? {
+            ...target,
+            minor: target.minor + 1,
+            patch: 0,
+            prerelease: '',
+          }
         : { ...target, patch: target.patch + 1, prerelease: '' }
     return compared >= 0 && compareVersions(version, upper) < 0
   }
   if (operator === '~') {
-    const upper = { ...target, minor: target.minor + 1, patch: 0, prerelease: '' }
+    const upper = {
+      ...target,
+      minor: target.minor + 1,
+      patch: 0,
+      prerelease: '',
+    }
     return compared >= 0 && compareVersions(version, upper) < 0
   }
   return compared === 0
@@ -272,17 +314,26 @@ function dependencyRange(name, range, catalog) {
 
 function packagePayloadFiles(directory, packageJson) {
   const paths = []
-  const filePatterns = Array.isArray(packageJson.files) ? packageJson.files : []
+  const filePatterns = Array.isArray(packageJson.files)
+    ? packageJson.files
+    : []
   for (const pattern of filePatterns) {
     if (typeof pattern !== 'string' || pattern.includes('*'))
       continue
     const path = resolve(directory, pattern)
     if (!existsSync(path))
       continue
-    paths.push(...(statSync(path).isDirectory() ? walkFiles(path) : isPayloadFile(path) ? [path] : []))
+    paths.push(...(statSync(path).isDirectory()
+      ? walkFiles(path)
+      : isPayloadFile(path)
+        ? [path]
+        : []))
   }
-  if (paths.length)
-    return [...new Set(paths)]
+  if (paths.length) {
+    return [
+      ...new Set(paths),
+    ]
+  }
 
   const distPath = resolve(directory, 'dist')
   if (existsSync(distPath))
@@ -320,7 +371,9 @@ function nuxtDependencyVersion(provider, name) {
   if (!provider?.packageJson.dependencies?.[name])
     return null
   const packagePath = resolve(provider.dependenciesDirectory, name, 'package.json')
-  return existsSync(packagePath) ? readJson(realpathSync(packagePath)).version : null
+  return existsSync(packagePath)
+    ? readJson(realpathSync(packagePath)).version
+    : null
 }
 
 function collectDependencies(pkg, metrics, catalog) {
@@ -351,13 +404,19 @@ function exportEntries(packageJson) {
   const exports = packageJson.exports
   if (!exports)
     return []
-  if (typeof exports === 'string' || Array.isArray(exports))
-    return [['.', exports]]
+  if (typeof exports === 'string' || Array.isArray(exports)) {
+    return [
+      ['.', exports],
+    ]
+  }
   if (typeof exports !== 'object')
     return []
   const keys = Object.keys(exports)
-  if (!keys.some(key => key.startsWith('.')))
-    return [['.', exports]]
+  if (!keys.some(key => key.startsWith('.'))) {
+    return [
+      ['.', exports],
+    ]
+  }
   return Object.entries(exports)
 }
 
@@ -375,20 +434,38 @@ function packageJsonHasExports(packageJson) {
 function collectPackageMetrics(pkg, metrics) {
   for (const [exportName, target] of exportEntries(pkg.packageJson)) {
     const path = firstPayloadTarget(target)
-    if (path)
-      addMetric(metrics, pkg, `export:${exportName}`, `export ${cleanLabel(exportName)}`, [resolve(pkg.directory, path)])
+    if (path) {
+      addMetric(metrics, pkg, `export:${exportName}`, `export ${cleanLabel(exportName)}`, [
+        resolve(pkg.directory, path),
+      ])
+    }
   }
 
   if (!packageJsonHasExports(pkg.packageJson)) {
     const main = firstPayloadTarget(pkg.packageJson.module) || firstPayloadTarget(pkg.packageJson.main)
-    if (main)
-      addMetric(metrics, pkg, 'entry', 'entry', [resolve(pkg.directory, main)])
+    if (main) {
+      addMetric(metrics, pkg, 'entry', 'entry', [
+        resolve(pkg.directory, main),
+      ])
+    }
   }
 
   const runtimeGroups = [
-    ['runtime:app', 'app runtime', resolve(pkg.distPath, 'runtime/app')],
-    ['runtime:server', 'server runtime', resolve(pkg.distPath, 'runtime/server')],
-    ['runtime:shared', 'shared runtime', resolve(pkg.distPath, 'runtime/shared')],
+    [
+      'runtime:app',
+      'app runtime',
+      resolve(pkg.distPath, 'runtime/app'),
+    ],
+    [
+      'runtime:server',
+      'server runtime',
+      resolve(pkg.distPath, 'runtime/server'),
+    ],
+    [
+      'runtime:shared',
+      'shared runtime',
+      resolve(pkg.distPath, 'runtime/shared'),
+    ],
   ]
   for (const [id, label, path] of runtimeGroups)
     addMetric(metrics, pkg, id, label, walkFiles(path))
@@ -421,7 +498,9 @@ function statusOf(base, head) {
   const difference = head.gzipSize - base.gzipSize
   if (Math.abs(difference) < GZIP_NOISE_BYTES)
     return 'same'
-  return difference > 0 ? 'grew' : 'shrank'
+  return difference > 0
+    ? 'grew'
+    : 'shrank'
 }
 
 function markerOf(status) {
@@ -446,7 +525,12 @@ function deltaCell(base, head, status) {
 }
 
 export function renderReport(base, head, baseLabel = '') {
-  const ids = [...new Set([...base.keys(), ...head.keys()])].sort()
+  const ids = [
+    ...new Set([
+      ...base.keys(),
+      ...head.keys(),
+    ]),
+  ].sort()
   const rows = ids.map(id => ({
     base: base.get(id),
     head: head.get(id),
@@ -461,21 +545,39 @@ export function renderReport(base, head, baseLabel = '') {
   const added = changed.filter(row => row.status === 'new')
 
   const verdict = []
-  if (grew.length)
-    verdict.push(`⚠️ **${grew.length} size metric${grew.length === 1 ? '' : 's'} grew**`)
-  else if (smaller.length)
-    verdict.push(`🟢 **${smaller.length} size metric${smaller.length === 1 ? '' : 's'} smaller**`)
-  else
+  if (grew.length) {
+    verdict.push(`⚠️ **${grew.length} size metric${grew.length === 1
+      ? ''
+      : 's'} grew**`)
+  }
+  else if (smaller.length) {
+    verdict.push(`🟢 **${smaller.length} size metric${smaller.length === 1
+      ? ''
+      : 's'} smaller**`)
+  }
+  else {
     verdict.push('✅ **No notable size changes**')
-  if (added.length)
-    verdict.push(`🆕 ${added.length} new metric${added.length === 1 ? '' : 's'} tracked`)
+  }
+  if (added.length) {
+    verdict.push(`🆕 ${added.length} new metric${added.length === 1
+      ? ''
+      : 's'} tracked`)
+  }
 
-  const output = ['### 📦 Package Size', '', verdict.join(' · ')]
+  const output = [
+    '### 📦 Package Size',
+    '',
+    verdict.join(' · '),
+  ]
   if (changed.length) {
     output.push('', '| Package output | Gzipped | Δ |', '|---|---:|---:|')
     for (const row of changed) {
-      const before = row.base ? formatSize(row.base.gzipSize) : '—'
-      const after = row.head ? formatSize(row.head.gzipSize) : '—'
+      const before = row.base
+        ? formatSize(row.base.gzipSize)
+        : '—'
+      const after = row.head
+        ? formatSize(row.head.gzipSize)
+        : '—'
       output.push(`| **${row.label}** | ${before} → ${after} | ${deltaCell(row.base, row.head, row.status)} |`)
     }
   }

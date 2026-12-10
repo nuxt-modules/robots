@@ -55,5 +55,7 @@ const robotsTxtLang: LanguageRegistration = {
 }
 
 export function loadShiki() {
-  return _loadShiki({ extraLangs: [robotsTxtLang] })
+  return _loadShiki({
+    extraLangs: [robotsTxtLang],
+  })
 }

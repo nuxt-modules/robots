@@ -19,8 +19,19 @@ await setup({
 describe('_headers on a non-indexable site', () => {
   it('sends one noindex header on every static file', () => {
     const headers = readHeadersFile()
-    const paths = ['/', '/api/data.json', '/robots.txt', findBuildAsset()]
-    expect(Object.fromEntries(paths.map(path => [path, staticRobotsHeaders(headers, path)])))
-      .toEqual(Object.fromEntries(paths.map(path => [path, ['noindex, nofollow']])))
+    const paths = [
+      '/',
+      '/api/data.json',
+      '/robots.txt',
+      findBuildAsset(),
+    ]
+    expect(Object.fromEntries(paths.map(path => [
+      path,
+      staticRobotsHeaders(headers, path),
+    ])))
+      .toEqual(Object.fromEntries(paths.map(path => [
+        path,
+        ['noindex, nofollow'],
+      ])))
   })
 })

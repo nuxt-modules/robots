@@ -83,9 +83,15 @@ describe('normalizeGroup', () => {
 
   // Edge case: disallow with "/" in different positions
   it('should detect "/" at any position in disallow array', () => {
-    const group1 = normalizeGroup({ disallow: ['/', '/admin'] })
-    const group2 = normalizeGroup({ disallow: ['/admin', '/'] })
-    const group3 = normalizeGroup({ disallow: ['/admin', '/', '/secret'] })
+    const group1 = normalizeGroup({
+      disallow: ['/', '/admin'],
+    })
+    const group2 = normalizeGroup({
+      disallow: ['/admin', '/'],
+    })
+    const group3 = normalizeGroup({
+      disallow: ['/admin', '/', '/secret'],
+    })
 
     expect(group1._indexable).toBe(false)
     expect(group2._indexable).toBe(false)
@@ -95,7 +101,14 @@ describe('normalizeGroup', () => {
   // Edge case: similar patterns to "/" that should NOT trigger _indexable: false
   it('should only detect exact "/" match, not similar patterns', () => {
     const group = normalizeGroup({
-      disallow: ['/api', '/*', '//', '/path/', '/ ', ' /'],
+      disallow: [
+        '/api',
+        '/*',
+        '//',
+        '/path/',
+        '/ ',
+        ' /',
+      ],
     })
 
     expect(group._indexable).toBe(true)
@@ -103,7 +116,9 @@ describe('normalizeGroup', () => {
 
   // Edge case: double normalization (should be idempotent)
   it('should handle double normalization without breaking', () => {
-    const input = { disallow: ['/'] }
+    const input = {
+      disallow: ['/'],
+    }
     const once = normalizeGroup(input)
     const twice = normalizeGroup(once as any)
 
@@ -130,7 +145,12 @@ describe('normalizeGroup', () => {
   // Edge case: non-string disallow values
   it('should handle non-string disallow values gracefully', () => {
     const group = normalizeGroup({
-      disallow: ['/admin', 123 as any, false as any, '/'],
+      disallow: [
+        '/admin',
+        123 as any,
+        false as any,
+        '/',
+      ],
     })
 
     expect(group._indexable).toBe(false)
@@ -154,7 +174,13 @@ describe('normalizeGroup', () => {
     })
     const group2 = normalizeGroup({
       // @ts-expect-error untyped
-      contentUsage: ['noai', 'noimageai', '', null, undefined],
+      contentUsage: [
+        'noai',
+        'noimageai',
+        '',
+        null,
+        undefined,
+      ],
     })
 
     expect(group1.contentUsage).toEqual(['noai'])

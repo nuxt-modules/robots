@@ -7,6 +7,21 @@ preset: strict
 prConformance:
   authors:
     - harlan-zw
+classifierMode: observe
+
+systemProfile:
+  productType: library
+  description: Nuxt module (@nuxtjs/robots) managing robots.txt generation, meta robots tags, X-Robots-Tag HTTP headers, non-production crawl blocking, AI crawler Content-Signal directives, and bot detection.
+  highCostFailureModes:
+    - Incorrectly emitting Disallow / or noindex headers on production routes, de-indexing downstream sites
+    - Failing to block indexing on non-production environments or misapplying route-level robots rules
+    - Generating malformed robots.txt syntax, X-Robots-Tag headers, or Content-Signal and Content-Usage directives
+    - Adding high per-request CPU overhead, allocations, or Node-only imports to Nitro server middleware
+  invariants:
+    - Indexing directives across robots.txt, meta robots, and X-Robots-Tag stay consistent for a given route and environment
+    - Production routes remain indexable by default unless explicitly disallowed by user rules or route config
+    - Server middleware and bot matchers remain edge-compatible, fast per request, and tree-shakeable
+    - User-configured robots rules, i18n routes, and sitemap directives are preserved without silent overrides
 
 review:
   roles:

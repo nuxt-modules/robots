@@ -17,14 +17,21 @@ export function mapPathForI18nPages(path: string, autoI18n: AutoI18nConfig): str
 
   function resolveForAllLocales(pageName: string, pageLocales: Record<string, string | false>): string[] {
     if (autoI18n.multiDomainLocales) {
-      const hosts = [...new Set(autoI18n.locales.flatMap(locale => [
-        ...locale.domains || [],
-        ...locale.defaultForDomains || [],
-        ...locale.domain ? [locale.domain] : [],
-      ]))]
+      const hosts = [
+        ...new Set(autoI18n.locales.flatMap(locale => [
+          ...locale.domains || [],
+          ...locale.defaultForDomains || [],
+          ...locale.domain
+            ? [locale.domain]
+            : [],
+        ])),
+      ]
       if (hosts.length) {
         const paths = new Set<string>([path])
-        const config = { ...autoI18n, locales: autoI18n.locales.map(locale => ({ ...locale, hreflang: locale.code })) }
+        const config = {
+          ...autoI18n,
+          locales: autoI18n.locales.map(locale => ({ ...locale, hreflang: locale.code })),
+        }
         for (const host of hosts) {
           for (const locale of resolveI18nDomain(host, config).locales) {
             const translated = pageLocales[locale.code]

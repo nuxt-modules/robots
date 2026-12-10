@@ -52,7 +52,9 @@ export function getPathRobotConfig(e: RequestEvent, options?: { userAgent?: stri
 
   // 2. nitro route rules
   const baseURL = runtimeConfig.app.baseURL
-  const matchRules = (pathOrUrl: string) => matchRouteRules(withoutBase(withoutTrailingSlash((pathOrUrl.startsWith('/') ? pathOrUrl : parseURL(pathOrUrl, baseURL).pathname).split('?')[0]!), baseURL))
+  const matchRules = (pathOrUrl: string) => matchRouteRules(withoutBase(withoutTrailingSlash((pathOrUrl.startsWith('/')
+    ? pathOrUrl
+    : parseURL(pathOrUrl, baseURL).pathname).split('?')[0]!), baseURL))
   let robotRouteRules = matchRules(path)
   let routeRulesPath = path
   // if we're using i18n we need to strip leading prefixes so the rule will match

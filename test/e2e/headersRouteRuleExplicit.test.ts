@@ -11,7 +11,9 @@ await setup({
   build: true,
   nuxtConfig: {
     routeRules: {
-      '/': { headers: { 'x-robots-tag': 'noindex, nofollow' } },
+      '/': {
+        headers: { 'x-robots-tag': 'noindex, nofollow' },
+      },
     },
   },
 })

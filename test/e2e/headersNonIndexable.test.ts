@@ -16,8 +16,17 @@ await setup({
 
 describe('x-robots-tag on a non-indexable site', () => {
   it('sends one noindex header on every response', async () => {
-    const paths = ['/', '/api/data.json', '/api/dynamic', '/robots.txt', findBuildAsset()]
+    const paths = [
+      '/',
+      '/api/data.json',
+      '/api/dynamic',
+      '/robots.txt',
+      findBuildAsset(),
+    ]
     const headers = Object.fromEntries(await Promise.all(paths.map(async path => [path, await fetchRobotsHeaders(path)])))
-    expect(headers).toEqual(Object.fromEntries(paths.map(path => [path, ['noindex, nofollow']])))
+    expect(headers).toEqual(Object.fromEntries(paths.map(path => [
+      path,
+      ['noindex, nofollow'],
+    ])))
   })
 })

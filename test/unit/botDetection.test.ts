@@ -12,7 +12,9 @@ const ValidHeaders = {
 }
 
 describe('bot Detection from Headers', () => {
-  it.each([...createPatternMap().keys()])('matches the default %s pattern with reusable-map semantics', (pattern) => {
+  it.each([
+    ...createPatternMap().keys(),
+  ])('matches the default %s pattern with reusable-map semantics', (pattern) => {
     const headers = { 'user-agent': `Mozilla/5.0 compatible ${pattern}/1.0` }
 
     expect(isBotFromHeaders(headers)).toEqual(isBotFromHeaders(headers, createPatternMap()))
@@ -78,6 +80,24 @@ describe('bot Detection from Headers', () => {
     expect(result.data?.trusted).toBe(true)
   })
 
+  // https://developers.facebook.com/docs/sharing/webmasters/web-crawlers/
+  it.each([
+    'meta-webindexer/1.1',
+    'meta-webindexer/1.1 (+/documentation/sharing/webmasters/web-crawlers)',
+  ])('identifies the Meta AI search crawler in %s', (userAgent) => {
+    // the default matcher and a reusable pattern map
+    for (const patternMap of [
+      undefined,
+      createPatternMap(),
+    ]) {
+      const result = isBotFromHeaders({ 'user-agent': userAgent }, patternMap)
+      expect(result.isBot).toBe(true)
+      expect(result.data?.botName).toBe('meta-webindexer')
+      expect(result.data?.botCategory).toBe('ai')
+      expect(result.data?.trusted).toBe(true)
+    }
+  })
+
   // Test suspicious patterns
   it('identifies suspicious Python requests correctly', () => {
     const result = isBotFromHeaders({
@@ -118,7 +138,9 @@ describe('bot Detection from Headers', () => {
 
   it('preserves reusable-map priority for every pair of default patterns', () => {
     const patternMap = createPatternMap()
-    const patterns = [...patternMap.keys()]
+    const patterns = [
+      ...patternMap.keys(),
+    ]
 
     for (const firstPattern of patterns) {
       for (const secondPattern of patterns) {
@@ -157,7 +179,10 @@ describe('bot Detection from Headers', () => {
 
   it('uses a caller-provided bot map', () => {
     const customMap = new Map<string, PatternMapValue>([
-      ['private-crawler', { botName: 'private', botCategory: 'scraping', trusted: false }],
+      [
+        'private-crawler',
+        { botName: 'private', botCategory: 'scraping', trusted: false },
+      ],
     ])
 
     const result = getBotDetection({ 'user-agent': 'Private-Crawler/1.0' }, customMap)
@@ -174,10 +199,16 @@ describe('bot Detection from Headers', () => {
 
   it('keeps caller-provided bot maps isolated', async () => {
     const firstMap = new Map<string, PatternMapValue>([
-      ['first-crawler', { botName: 'first', botCategory: 'scraping', trusted: false }],
+      [
+        'first-crawler',
+        { botName: 'first', botCategory: 'scraping', trusted: false },
+      ],
     ])
     const secondMap = new Map<string, PatternMapValue>([
-      ['second-crawler', { botName: 'second', botCategory: 'search-engine', trusted: true }],
+      [
+        'second-crawler',
+        { botName: 'second', botCategory: 'search-engine', trusted: true },
+      ],
     ])
 
     const [firstResult, secondResult] = await Promise.all([
