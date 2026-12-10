@@ -34,6 +34,16 @@ describe('files emitted', async () => {
     const robotsTxt = await (await fetch('/robots.txt')).text()
     expect(robotsTxt).toContain('User-agent: GPTBot\nContent-Usage: train-ai=n\nUser-agent: CCBot\nDisallow: /private\n')
     // a group with only AI preference lines is kept, and no other group follows it
-    expect(robotsTxt).toMatch(/User-agent: ClaudeBot\nContent-Signal: ai-train=no\n(?!User-agent)/)
+    expect(robotsTxt).toMatch(/User-agent: ClaudeBot\nDisallow: \/test\$\nContent-Signal: ai-train=no\n(?!User-agent)/)
+  })
+
+  it('serves the "*" rules to an agent whose group has only AI preference lines', async () => {
+    const robotsTxt = await (await fetch('/robots.txt')).text()
+    expect(robotsTxt).toContain('User-agent: ClaudeBot\nDisallow: /test$\n')
+    // the page decision agrees with the served robots.txt
+    const page = await fetch('/test', {
+      headers: { 'User-Agent': 'ClaudeBot/1.0' },
+    })
+    expect(page.headers.get('x-robots-tag')).toContain('noindex')
   })
 })
