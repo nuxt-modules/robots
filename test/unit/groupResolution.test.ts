@@ -131,10 +131,11 @@ describe('matchRobotsTxtRule', () => {
     const txt = 'User-agent: Googlebot-Image\nDisallow: /a\n\nUser-agent: Googlebot\nDisallow: /a/b/c\n\nUser-agent: googlebot-image\nAllow: /a/b'
     expect(match(txt, '/a/b/c', 'Googlebot-Image/1.0')).toEqual({ allow: true, line: 'Allow: /a/b' })
   })
-  it('checks the less specific groups one at a time when the most specific ones do not match', () => {
+  it('ignores the less specific groups when the most specific ones do not match', () => {
     const txt = 'User-agent: Googlebot\nAllow: /x\n\nUser-agent: Googlebot-Image\nDisallow: /images\n\nUser-agent: Googlebot\nDisallow: /x/y'
-    // as before: the first Googlebot group with a matching rule decides
-    expect(match(txt, '/x/y', 'Googlebot-Image/1.0')).toEqual({ allow: true, line: 'Allow: /x' })
+    // Google: only the most specific group applies, the others are ignored
+    expect(match(txt, '/x/y', 'Googlebot-Image/1.0')).toBeNull()
+    expect(match(txt, '/images/a.png', 'Googlebot-Image/1.0')).toEqual({ allow: false, line: 'Disallow: /images' })
     expect(match(txt, '/x/y', GOOGLEBOT)).toEqual({ allow: false, line: 'Disallow: /x/y' })
   })
   it('lets the allow rules of a named group open a path under its own `Disallow: /`', () => {
@@ -142,29 +143,29 @@ describe('matchRobotsTxtRule', () => {
     expect(match(txt, '/public', BINGBOT)).toEqual({ allow: true, line: 'Allow: /public' })
     expect(match(txt, '/other', BINGBOT)).toEqual({ allow: false, line: 'Disallow: /' })
   })
-  it('keeps the fallback of a named agent to the * groups as before', () => {
-    // its own groups have no matching rule, so the * groups are checked one at a time
+  it('does not apply the * groups to an agent a group names', () => {
+    // RFC 9309 2.2.1: the * groups apply only when no group matches the agent
     const txt = 'User-agent: Bingbot\nDisallow: /g\n\nUser-agent: *\nDisallow: /a\nAllow: /\n\nUser-agent: *\nDisallow: /?q='
-    expect(match(txt, '/a/x', BINGBOT)).toEqual({ allow: false, line: 'Disallow: /a' })
-    // the first * group with a matching rule decides
-    expect(match(txt, '/?q=1', BINGBOT)).toEqual({ allow: true, line: 'Allow: /' })
+    expect(match(txt, '/a/x', BINGBOT)).toBeNull()
+    expect(match(txt, '/?q=1', BINGBOT)).toBeNull()
+    expect(match(txt, '/g', BINGBOT)).toEqual({ allow: false, line: 'Disallow: /g' })
     // an agent no group names gets the combined * groups
+    expect(match(txt, '/a/x')).toEqual({ allow: false, line: 'Disallow: /a' })
     expect(match(txt, '/?q=1')).toEqual({ allow: false, line: 'Disallow: /?q=' })
   })
-  it('compares the fallback * rules percent-encoded', () => {
-    const txt = 'User-agent: Bingbot\nDisallow: /g\n\nUser-agent: *\nDisallow: /中文\nAllow: /中文/%e5%85%ac'
+  it('does not apply a `Disallow: /` in the * groups to an agent a group names', () => {
+    const txt = 'User-agent: Bingbot\nDisallow: /g\n\nUser-agent: *\nDisallow: /\nAllow: /$'
+    expect(match(txt, '/', BINGBOT)).toBeNull()
+    expect(match(txt, '/x', BINGBOT)).toBeNull()
+    expect(match(txt, '/x', BINGBOT, true)).toBeNull()
+    expect(match(txt, '/')).toEqual({ allow: true, line: 'Allow: /$' })
+    expect(match(txt, '/x')).toEqual({ allow: false, line: 'Disallow: /' })
+  })
+  it('compares the rules of a named group percent-encoded', () => {
+    const txt = 'User-agent: Bingbot\nDisallow: /中文\nAllow: /中文/%e5%85%ac\n\nUser-agent: *\nDisallow: /'
     expect(match(txt, '/%E4%B8%AD%E6%96%87', BINGBOT)).toEqual({ allow: false, line: 'Disallow: /中文' })
     expect(match(txt, '/中文', BINGBOT)).toEqual({ allow: false, line: 'Disallow: /中文' })
     expect(match(txt, '/中文/公', BINGBOT)).toEqual({ allow: true, line: 'Allow: /中文/%e5%85%ac' })
-    expect(match(txt, '/%E4%B8%AD%E6%96%87')).toEqual({ allow: false, line: 'Disallow: /中文' })
-  })
-  it('keeps the `Disallow: /` shortcut of the fallback * groups', () => {
-    const txt = 'User-agent: Bingbot\nDisallow: /g\n\nUser-agent: *\nDisallow: /\nAllow: /$'
-    expect(match(txt, '/', BINGBOT)?.allow).toBe(false)
-    expect(match(txt, '/', BINGBOT)?.line).toContain('"disallow":["/"]')
-    expect(match(txt, '/')).toEqual({ allow: true, line: 'Allow: /$' })
-    // skipping the root disallow skips the shortcut too
-    expect(match(txt, '/x', BINGBOT, true)).toBeNull()
   })
   it('skips the root disallow when asked', () => {
     const txt = 'User-agent: *\nDisallow: /\nDisallow: /admin'

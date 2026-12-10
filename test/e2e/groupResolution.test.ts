@@ -43,10 +43,10 @@ async function robotsHeader(path: string, userAgent?: string) {
 }
 
 describe('robots.txt group resolution', () => {
-  it('keeps checking the * groups one at a time for a crawler a group names', async () => {
-    // unchanged behaviour: the first * group with a matching rule decides
-    expect(await robotsHeader('/a', GOOGLEBOT)).toBe(NOINDEX)
-    expect(await robotsHeader('/a/b', GOOGLEBOT)).toBe(NOINDEX)
+  // RFC 9309 2.2.1: a crawler with its own group does not read the * groups
+  it('applies only the own group to a crawler a group names', async () => {
+    expect(await robotsHeader('/a', GOOGLEBOT)).toBe(INDEX)
+    expect(await robotsHeader('/a/b', GOOGLEBOT)).toBe(INDEX)
     expect(await robotsHeader('/googlebot-only', GOOGLEBOT)).toBe(NOINDEX)
   })
   it('applies the * groups to everyone else', async () => {
