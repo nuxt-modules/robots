@@ -94,6 +94,20 @@ export function formatMaxVideoPreview(value: number): string {
  * @see https://github.com/google/robotstxt/blob/86d5836ba2d5a0b6b938ab49501be0e09d9c276c/robots.cc#L714C1-L720C2
  */
 export function parseRobotsTxt(s: string): ParsedRobotsTxt {
+  /**
+   * A group with only AI preference lines gets an empty `Disallow:`, which allows every path.
+   * Crawlers that end a group only at allow / disallow lines would otherwise merge it with the next group.
+   */
+  const closeGroup = (group: RobotsGroupResolved): RobotsGroupResolved => {
+    const hasPreferences = !!(group.contentUsage?.length || group.contentSignal?.length)
+    if (hasPreferences && !group.allow.length && !group.disallow.length) {
+      return {
+        ...group,
+        disallow: [''],
+      }
+    }
+    return { ...group }
+  }
   // then we'll extract the disallow and sitemap rules
   const groups: RobotsGroupResolved[] = []
   const sitemaps: string[] = []
@@ -127,9 +141,7 @@ export function parseRobotsTxt(s: string): ParsedRobotsTxt {
       case 'useragent':
       case 'user agent':
         if (createNewGroup) {
-          groups.push({
-            ...currentGroup,
-          })
+          groups.push(closeGroup(currentGroup))
           currentGroup = {
     comment: [],
     disallow: [],
@@ -171,13 +183,16 @@ export function parseRobotsTxt(s: string): ParsedRobotsTxt {
           errors.push(`L${ln}: Clean-param directive is only when targeting Yandex user agent.`)
         }
         break
+      // AI preference lines are group rules (draft-ietf-aipref-attach), so they end the group like allow / disallow
       case 'content-usage':
         currentGroup.contentUsage = currentGroup.contentUsage || []
         currentGroup.contentUsage.push(val)
+        createNewGroup = true
         break
       case 'content-signal':
         currentGroup.contentSignal = currentGroup.contentSignal || []
         currentGroup.contentSignal.push(val)
+        createNewGroup = true
         break
       default:
         errors.push(`L${ln}: Unknown directive ${rule} `)
@@ -185,9 +200,7 @@ export function parseRobotsTxt(s: string): ParsedRobotsTxt {
     }
   }
   // push final stack
-  groups.push({
-    ...currentGroup,
-  })
+  groups.push(closeGroup(currentGroup))
   return {
     groups,
     sitemaps,

@@ -1,6 +1,6 @@
 import fsp from 'node:fs/promises'
 import { describe, expect, it } from 'vitest'
-import { parseRobotsTxt } from '../../src/runtime/util'
+import { generateRobotsTxt, parseRobotsTxt, validateRobots } from '../../src/runtime/util'
 
 describe('robotsTxtParser', () => {
   it('yoast', async () => {
@@ -490,5 +490,52 @@ Content-Signal: /restricted/ ai-train=no, ai-input=no
         "warnings": [],
       }
     `)
+  })
+
+  it('keeps a group with only AI preference lines apart from the next group', () => {
+    const robotsTxt = `User-agent: *
+Content-Usage: train-ai=n
+
+User-agent: GPTBot
+Disallow: /private
+
+User-agent: ClaudeBot
+Content-Signal: ai-train=no
+
+User-agent: Bingbot
+Allow: /
+`
+    const parsed = validateRobots(parseRobotsTxt(robotsTxt))
+    expect(parsed.errors).toEqual([])
+    expect(parsed.groups.map(g => g.userAgent)).toEqual([
+      ['*'],
+      ['GPTBot'],
+      ['ClaudeBot'],
+      ['Bingbot'],
+    ])
+    expect(generateRobotsTxt(parsed)).toMatchInlineSnapshot(`
+      "User-agent: *
+      Disallow: 
+      Content-Usage: train-ai=n
+
+      User-agent: GPTBot
+      Disallow: /private
+
+      User-agent: ClaudeBot
+      Disallow: 
+      Content-Signal: ai-train=no
+
+      User-agent: Bingbot
+      Allow: /
+      "
+    `)
+  })
+
+  it('keeps a robots.txt with only AI preference lines', () => {
+    const parsed = validateRobots(parseRobotsTxt('User-agent: *\nContent-Usage: train-ai=n\n'))
+    expect(parsed.errors).toEqual([])
+    expect(parsed.groups.map(g => g.contentUsage)).toEqual([
+      ['train-ai=n'],
+    ])
   })
 })
