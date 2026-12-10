@@ -138,6 +138,12 @@ export interface RobotsGroupResolved {
   contentUsage?: string[]
   // https://contentsignals.org/
   contentSignal?: string[]
+  /**
+   * Lines from a merged robots.txt that Robots does not interpret, such as `Crawl-delay: 5`.
+   * Each line is written back unchanged, under the user-agent line at `userAgentIndex`.
+   * @see https://www.rfc-editor.org/rfc/rfc9309.html#section-2.2.4
+   */
+  otherRecords?: { userAgentIndex: number, line: string }[]
   // nuxt-simple-robots internals
   _skipI18n?: boolean
   // runtime optimization
