@@ -503,6 +503,18 @@ const SECONDARY_PRODUCT_TOKENS: Record<string, string> = {
 }
 
 /**
+ * The second robots.txt token a crawler obeys when no group names its own token. Every Yandex
+ * crawler obeys `Yandex`, and a group naming the crawler itself wins.
+ *
+ * @see https://yandex.com/support/webmaster/en/controlling-robot/robots-txt
+ */
+function secondaryProductToken(token: string): string | undefined {
+  if (token !== 'yandex' && token.startsWith('yandex'))
+    return 'yandex'
+  return SECONDARY_PRODUCT_TOKENS[token]
+}
+
+/**
  * Whether a group's `User-agent` value names an agent. As in Google's parser, a version or a
  * `*` after the token is ignored, so `Googlebot/2.1` and `Googlebot*` name `googlebot`, and the
  * token must equal one of the agent's product tokens, ignoring case. Google's parser also cuts
@@ -542,7 +554,8 @@ function userAgentProductTokens(userAgent: string): string[] {
  * A group names the agent when one of its tokens equals a product token of the User-Agent
  * header, ignoring case (RFC 9309 2.2.1). `Google` does not name `Googlebot`. The groups naming
  * the agent are combined. When none does, a crawler with a second token in Google's crawler
- * list uses the groups naming that token, so `Googlebot-Image` obeys `Googlebot`. The `*`
+ * list uses the groups naming that token, so `Googlebot-Image` obeys `Googlebot`. Yandex
+ * crawlers obey `Yandex` the same way. The `*`
  * groups are combined and apply only when no group names the agent. The agent never reads
  * the other groups.
  *
@@ -562,7 +575,7 @@ export function matchRobotsTxtRule(
   const header = userAgent?.toLowerCase() || ''
   const agentTokens = userAgentProductTokens(header)
   const naming = (tokens: string[], phraseHeader = '') => resolved.filter(g => g.userAgent.some(ua => namesAgent(ua, tokens, phraseHeader)))
-  const secondaryTokens = agentTokens.map(t => SECONDARY_PRODUCT_TOKENS[t]).filter((t): t is string => !!t)
+  const secondaryTokens = agentTokens.map(secondaryProductToken).filter((t): t is string => !!t)
   const wildcard = resolved.filter(g => g.userAgent.includes('*'))
   const applicable = (rules: Required<RobotsGroupResolved>['_rules']) => options?.skipRootDisallow
     ? rules.filter(r => r.pattern !== '/')

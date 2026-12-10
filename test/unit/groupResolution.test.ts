@@ -273,7 +273,26 @@ describe('matchRobotsTxtRule', () => {
       expect(match(named(parent), '/named', ua)).toEqual({ allow: false, line: 'Disallow: /named' })
       expect(match(named(parent), '/wildcard', ua)).toBeNull()
     })
+    it.each([
+      'Mozilla/5.0 (compatible; YandexBot/3.0; +http://yandex.com/bots)',
+      'Mozilla/5.0 (compatible; YandexImages/3.0; +http://yandex.com/bots)',
+      'Mozilla/5.0 (iPhone; CPU iPhone OS 8_1 like Mac OS X) AppleWebKit/600.1.4 (KHTML, like Gecko) Version/8.0 Mobile/12B411 Safari/600.1.4 (compatible; YandexMobileBot/3.0; +http://yandex.com/bots)',
+    ])('lets the Yandex crawler %s obey a `Yandex` group', (ua) => {
+      // Yandex: `User-agent: Yandex` is used by all Yandex bots, a group naming the bot itself wins
+      expect(match(named('Yandex'), '/named', ua)).toEqual({ allow: false, line: 'Disallow: /named' })
+      expect(match(named('Yandex'), '/wildcard', ua)).toBeNull()
+      const txt = 'User-agent: YandexBot\nDisallow: /bot\n\nUser-agent: Yandex\nDisallow: /all\n\nUser-agent: *\nDisallow: /wildcard'
+      if (ua.includes('YandexBot/')) {
+        expect(match(txt, '/bot', ua)?.allow).toBe(false)
+        expect(match(txt, '/all', ua)).toBeNull()
+      }
+      else {
+        expect(match(txt, '/all', ua)?.allow).toBe(false)
+        expect(match(txt, '/bot', ua)).toBeNull()
+      }
+    })
     it('does not give the second token to other crawlers', () => {
+      expect(match(named('Yandex'), '/named', GOOGLEBOT)).toBeNull()
       expect(match(named('Googlebot'), '/named', 'GoogleOther')).toBeNull()
       expect(match(named('GoogleOther'), '/named', GOOGLEBOT)).toBeNull()
     })
