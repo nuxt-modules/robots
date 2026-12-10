@@ -418,9 +418,11 @@ function combinedRules(groups: RobotsGroupResolved[]): Required<RobotsGroupResol
  * The robots.txt rule deciding a path for a user agent, or `null` when no rule matches.
  *
  * The groups naming the agent's most specific token are combined (`Googlebot-Image` over
- * `Googlebot`), and so are the `*` groups when no group names it (RFC 9309 2.2.1). When none of
- * their rules match, the other groups naming the agent and then the `*` groups are checked one
- * at a time, as in earlier releases.
+ * `Googlebot`). The `*` groups are combined and apply only when no group names the agent
+ * (RFC 9309 2.2.1). The agent never reads the other groups.
+ *
+ * @see https://www.rfc-editor.org/rfc/rfc9309#section-2.2.1
+ * @see https://developers.google.com/search/docs/crawling-indexing/robots/robots_txt#order-of-precedence-for-user-agents
  */
 export function matchRobotsTxtRule(
   groups: (RobotsGroupInput | RobotsGroupResolved)[],
@@ -453,29 +455,9 @@ export function matchRobotsTxtRule(
     ? named.filter(g => namedAgent(g) === ownAgent)
     : wildcard
   const rule = matchPathToRule(path, applicable(combinedRules(own)))
-  if (rule)
-    return toMatch(rule)
-  if (!named.length)
-    return null
-
-  // then the less specific groups and the `*` groups, one at a time as in earlier releases,
-  // with paths compared percent-encoded like the agent's own groups
-  const rest = [
-    ...named.filter(g => !own.includes(g)),
-    ...wildcard,
-  ]
-  for (const group of rest) {
-    if (!options?.skipRootDisallow && group._indexable === false) {
-      return {
-        allow: false,
-        line: JSON.stringify(group),
-      }
-    }
-    const fallback = matchPathToRule(path, applicable(group._rules || []))
-    if (fallback)
-      return toMatch(fallback)
-  }
-  return null
+  return rule
+    ? toMatch(rule)
+    : null
 }
 
 /**
