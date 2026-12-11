@@ -3,24 +3,32 @@ import { matchRobotsTxtRule } from '@nuxtjs/robots/util'
 
 // a version or a `*` after a group's token, as in `Googlebot/2.1` and `Googlebot*`
 const GROUP_TOKEN_SUFFIX_RE = /(?:\/[\d.]*|\*)$/
+// a group value that is one product token, which the matcher compares with the User-Agent tokens
+const PRODUCT_TOKEN_RE = /^[\w-]+$/
 
 /**
  * Whether robots.txt decides the path differently for one crawler than for the `*` groups.
  * A cached response for such a path must vary by `User-Agent`.
  *
- * Each named group is checked on its own, with only the `*` groups beside it. A crawler that
- * several groups name gets the verdict of one of them, so this never misses a variation.
+ * Each group value is tried as a User-Agent header against all groups, as the page rule does.
+ * A phrase value, such as `Bot/preview`, sits in a comment, so it carries no product token.
  */
 export function robotsTxtVariesByUserAgent(groups: RobotsGroupResolved[], path: string, options?: { skipRootDisallow?: boolean }): boolean {
-  const wildcard = groups.filter(group => group.userAgent.includes('*'))
-  const named = groups.filter(group => group.userAgent.some(userAgent => userAgent !== '*'))
-  if (!named.length)
-    return false
-  const allows = (candidates: RobotsGroupResolved[], userAgent?: string) => matchRobotsTxtRule(candidates, path, userAgent, options)?.allow !== false
-  const wildcardAllows = allows(groups)
-  return named.some(group => group.userAgent
+  const allows = (userAgent?: string) => matchRobotsTxtRule(groups, path, userAgent, options)?.allow !== false
+  const probes = new Set(groups.flatMap(group => group.userAgent)
     .map(userAgent => userAgent.trim().replace(GROUP_TOKEN_SUFFIX_RE, ''))
-    .some(userAgent => userAgent && allows([group, ...wildcard], userAgent) !== wildcardAllows))
+    .filter(Boolean)
+    .map(value => PRODUCT_TOKEN_RE.test(value)
+      ? value
+      : `(+${value})`))
+  if (!probes.size)
+    return false
+  const wildcardAllows = allows()
+  for (const probe of probes) {
+    if (allows(probe) !== wildcardAllows)
+      return true
+  }
+  return false
 }
 
 /** The `Vary` header value with `User-Agent` added once. */

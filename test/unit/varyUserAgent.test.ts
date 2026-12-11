@@ -73,6 +73,43 @@ describe('robotsTxtVariesByUserAgent', () => {
     expect(robotsTxtVariesByUserAgent(rules, '/docs')).toBe(true)
   })
 
+  it('keeps the inheritance of a preference-only group that shares an agent with a rule group', () => {
+    const rules = groups(
+      {
+        userAgent: '*',
+        disallow: ['/docs'],
+      },
+      {
+        userAgent: 'AliasBot',
+        disallow: ['/docs'],
+      },
+      {
+        userAgent: ['AliasBot', 'OtherBot'],
+        contentUsage: ['train-ai=n'],
+        _inheritWildcardRules: true,
+      },
+    )
+    expect(robotsTxtVariesByUserAgent(rules, '/docs')).toBe(true)
+  })
+
+  it('combines the groups that name the same crawler', () => {
+    const rules = groups(
+      {
+        userAgent: '*',
+        disallow: ['/docs'],
+      },
+      {
+        userAgent: 'SearchBot',
+        disallow: ['/docs'],
+      },
+      {
+        userAgent: 'SearchBot',
+        allow: ['/doc'],
+      },
+    )
+    expect(robotsTxtVariesByUserAgent(rules, '/docs')).toBe(false)
+  })
+
   it('is false for a robots.txt group with only AI preference lines, which keeps the * rules', () => {
     const rules = groups({
       userAgent: '*',
