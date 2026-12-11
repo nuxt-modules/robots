@@ -62,6 +62,17 @@ describe('robotsTxtVariesByUserAgent', () => {
     expect(robotsTxtVariesByUserAgent(rules, '/')).toBe(true)
   })
 
+  it('checks each named group on its own, so an overlapping phrase group still varies', () => {
+    const rules = groups({ userAgent: '*', disallow: [] }, {
+      userAgent: 'Bot',
+      allow: ['/docs'],
+    }, {
+      userAgent: 'Bot/preview',
+      disallow: ['/docs'],
+    })
+    expect(robotsTxtVariesByUserAgent(rules, '/docs')).toBe(true)
+  })
+
   it('is false for a robots.txt group with only AI preference lines, which keeps the * rules', () => {
     const rules = groups({
       userAgent: '*',
