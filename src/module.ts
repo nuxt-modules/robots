@@ -156,6 +156,20 @@ export interface ModuleOptions {
    */
   blockAiBots: boolean | 'training'
   /**
+   * Give each crawler its own page rule from the robots.txt groups that name it.
+   *
+   * By default, the `<meta name="robots">` tag and the `X-Robots-Tag` header use the `*` groups.
+   * Then every crawler gets the same page rule, and caches can share the page.
+   *
+   * When enabled, the rule depends on the request `User-Agent` header, and the response gets
+   * `Vary: User-Agent`. A CDN can then keep a copy for each `User-Agent` value, and some CDNs
+   * ignore `Vary`. On `swr`, `cache` and `isr` routes, the meta tag uses the rule for the crawlers
+   * that robots.txt allows, and only the header changes for each crawler.
+   *
+   * @default false
+   */
+  pageRulesByUserAgent?: boolean
+  /**
    * Override the auto i18n configuration.
    */
   autoI18n?: false | AutoI18nConfig
@@ -249,6 +263,7 @@ export default defineNuxtModule<ModuleOptions>({
     sitemap: [],
     groups: [],
     blockNonSeoBots: false,
+    pageRulesByUserAgent: false,
     mergeWithRobotsTxtPath: true,
     header: true,
     contentSignalHeader: false,
@@ -705,6 +720,7 @@ export default defineNuxtModule<ModuleOptions>({
         robotsDisabledValue: config.robotsDisabledValue,
         cacheControl: config.cacheControl ?? 'max-age=14400, must-revalidate',
         botDetection: config.botDetection ?? true,
+        pageRulesByUserAgent: config.pageRulesByUserAgent === true,
       }
       nuxt.options.runtimeConfig['nuxt-robots'] = { ...publicRobotsConfig, groups } as any
       nuxt.options.runtimeConfig.public['nuxt-robots'] = publicRobotsConfig as any

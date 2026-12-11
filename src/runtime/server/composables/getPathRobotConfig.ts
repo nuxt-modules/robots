@@ -14,7 +14,7 @@ import { useRuntimeConfigNuxtRobots } from './useRuntimeConfigNuxtRobots'
 export function getPathRobotConfig(e: RequestEvent, options?: { userAgent?: string, skipSiteIndexable?: boolean, skipRobotsTxt?: boolean, path?: string }): RobotsContext {
   const runtimeConfig = useRuntimeConfig()
   // has already been resolved
-  const { robotsDisabledValue, robotsEnabledValue } = useRuntimeConfigNuxtRobots(e)
+  const { robotsDisabledValue, robotsEnabledValue, pageRulesByUserAgent } = useRuntimeConfigNuxtRobots(e)
   if (!options?.skipSiteIndexable) {
     if (!getSiteRobotConfig(e).indexable) {
       return {
@@ -27,8 +27,9 @@ export function getPathRobotConfig(e: RequestEvent, options?: { userAgent?: stri
     }
   }
   const path = options?.path || `${e.url.pathname}${e.url.search}`
+  // the `*` groups decide the page rule, unless the site opts in to a rule for each crawler
   let userAgent = options?.userAgent
-  if (!userAgent) {
+  if (!userAgent && pageRulesByUserAgent) {
     userAgent = getRequestHeader(e, 'User-Agent')
   }
   const nitroApp = useNitroApp()

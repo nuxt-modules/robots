@@ -12,6 +12,10 @@ describe('robots:config hook - issue #233', async () => {
     build: true,
     server: true,
     nuxtConfig: {
+      robots: {
+        // these tests read the robots.txt rule for each crawler
+        pageRulesByUserAgent: true,
+      },
       nitro: {
         plugins: [],
       },

@@ -17,7 +17,7 @@ export default defineEventHandler(async (e) => {
   }
   const nuxtRobotsConfig = useRuntimeConfigNuxtRobots(e)
   if (nuxtRobotsConfig) {
-    const { header } = nuxtRobotsConfig
+    const { header, pageRulesByUserAgent } = nuxtRobotsConfig
     // a preview or a wildcard `Disallow: /`, which useRobotsRule() can't see in Site Config
     const siteIndexableOverride = getSiteIndexableOverride(e)
     // a preview skips the Site Config check, but never a wildcard `Disallow: /`
@@ -27,7 +27,7 @@ export default defineEventHandler(async (e) => {
       e.res.headers.set('X-Robots-Tag', robotConfig.rule)
     }
     // the rule depends on the user agent, so a cache must not serve one crawler's response to another
-    if ((skipSiteIndexable || getSiteRobotConfig(e).indexable) && robotsTxtVariesByUserAgent(useNitroApp()._robots.ctx.groups, `${e.url.pathname}${e.url.search}`, { skipRootDisallow: skipSiteIndexable })) {
+    if (pageRulesByUserAgent && (skipSiteIndexable || getSiteRobotConfig(e).indexable) && robotsTxtVariesByUserAgent(useNitroApp()._robots.ctx.groups, `${e.url.pathname}${e.url.search}`, { skipRootDisallow: skipSiteIndexable })) {
       // the response hooks add `Vary: User-Agent` after the Nitro route cache, which skips a response that varies by an unkeyed header
       e.context.robotsVaryUserAgent = true
       // Nitro caches the page by path and shares the HTML between crawlers. The meta tag then

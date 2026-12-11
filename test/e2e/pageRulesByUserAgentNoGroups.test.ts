@@ -11,6 +11,7 @@ await setup({
   nuxtConfig: {
     robots: {
       disallow: ['/admin'],
+      pageRulesByUserAgent: true,
     },
     routeRules: {
       '/hidden-route-rules': { swr: 60 },
@@ -18,7 +19,7 @@ await setup({
   },
 })
 
-describe('robots rules that are the same for every user agent', () => {
+describe('pageRulesByUserAgent without named groups', () => {
   it('does not vary the response by user agent, so the cache still serves it', async () => {
     const res = await fetch('/hidden-route-rules', {
       headers: { 'user-agent': 'Mozilla/5.0 (compatible; Googlebot/2.1; +http://www.google.com/bot.html)' },

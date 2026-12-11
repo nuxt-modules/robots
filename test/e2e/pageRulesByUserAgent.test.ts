@@ -9,7 +9,7 @@ await setup({
   build: true,
   server: true,
   nuxtConfig: {
-    robots: { blockAiBots: true },
+    robots: { blockAiBots: true, pageRulesByUserAgent: true },
     routeRules: {
       '/hidden-route-rules': { swr: 60 },
     },
@@ -31,7 +31,7 @@ async function request(path: string, userAgent: string) {
   }
 }
 
-describe('robots rules that depend on the user agent', () => {
+describe('pageRulesByUserAgent', () => {
   it('keeps crawler-specific rules out of the cached HTML', async () => {
     const gptbot = await request('/hidden-route-rules', GPTBOT)
     const googlebot = await request('/hidden-route-rules', GOOGLEBOT)
