@@ -1,6 +1,5 @@
 import type { NuxtRobotsRuntimeConfig } from '../../types'
-import { defineNuxtPlugin, useHead, useRequestEvent, useResponseHeader, useRuntimeConfig } from 'nuxt/app'
-import { withUserAgentVary } from '../../vary'
+import { defineNuxtPlugin, useHead, useRequestEvent, useRuntimeConfig } from 'nuxt/app'
 
 export default defineNuxtPlugin({
   setup(nuxtApp) {
@@ -10,11 +9,7 @@ export default defineNuxtPlugin({
     // set from nitro, not available for internal routes
     if (!ctx || !event)
       return
-    // the Nitro route cache stores the headers set while rendering, and skips a response that varies by an unkeyed header
-    if (event.context.robotsVaryUserAgent) {
-      const vary = useResponseHeader('Vary')
-      vary.value = withUserAgentVary(vary.value)
-    }
+    const sharedRule = event.context.robotsSharedRule
     const prerenderedNotFound = import.meta.prerender && event.path === '/404.html'
     const { robotsDisabledValue } = useRuntimeConfig()['nuxt-robots'] as NuxtRobotsRuntimeConfig
     if (prerenderedNotFound) {
@@ -37,7 +32,8 @@ export default defineNuxtPlugin({
       meta: [
         {
           'name': 'robots',
-          'content': () => ctx.rule || '',
+          // a cached page is shared between crawlers, so it skips their own robots.txt groups
+          'content': () => (sharedRule ?? ctx.rule) || '',
           'data-hint': () => import.meta.dev && ctx.debug?.source
             ? [ctx.debug?.source, ctx.debug?.line].filter(Boolean).join(',')
             : undefined,

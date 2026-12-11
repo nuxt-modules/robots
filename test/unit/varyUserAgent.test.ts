@@ -54,6 +54,14 @@ describe('robotsTxtVariesByUserAgent', () => {
     expect(robotsTxtVariesByUserAgent(rules, '/')).toBe(true)
   })
 
+  it('reads a group value that is not a product token', () => {
+    const rules = groups({ userAgent: '*', disallow: [] }, {
+      userAgent: 'Node/simplecrawler',
+      disallow: ['/'],
+    })
+    expect(robotsTxtVariesByUserAgent(rules, '/')).toBe(true)
+  })
+
   it('is false for a robots.txt group with only AI preference lines, which keeps the * rules', () => {
     const rules = groups({
       userAgent: '*',

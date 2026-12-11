@@ -32,20 +32,38 @@ async function request(path: string, userAgent: string) {
 }
 
 describe('robots rules that depend on the user agent', () => {
-  it('does not serve a cached GPTBot noindex to Googlebot', async () => {
+  it('keeps crawler-specific rules out of the cached HTML', async () => {
     const gptbot = await request('/hidden-route-rules', GPTBOT)
     const googlebot = await request('/hidden-route-rules', GOOGLEBOT)
-    expect(gptbot.meta).toBe('noindex, nofollow')
-    expect(gptbot.header).toBe('noindex, nofollow')
+    // the cached HTML carries the rule of the crawlers robots.txt allows
+    expect(gptbot.meta).toMatch(/^index, follow/)
     expect(googlebot.meta).toMatch(/^index, follow/)
+    // the header is set for each request, after the cache
+    expect(gptbot.header).toBe('noindex, nofollow')
     expect(googlebot.header).toMatch(/^index, follow/)
   })
 
+  it('keeps the crawler rule in the meta tag of an uncached page', async () => {
+    const gptbot = await request('/', GPTBOT)
+    const googlebot = await request('/', GOOGLEBOT)
+    expect(gptbot.meta).toBe('noindex, nofollow')
+    expect(googlebot.meta).toMatch(/^index, follow/)
+  })
+
   it('sends Vary: User-Agent to every user agent', async () => {
-    for (const userAgent of [GPTBOT, GOOGLEBOT, 'Mozilla/5.0']) {
-      const { vary } = await request('/hidden-route-rules', userAgent)
-      expect(vary?.toLowerCase()).toContain('user-agent')
+    for (const path of ['/', '/hidden-route-rules']) {
+      for (const userAgent of [GPTBOT, GOOGLEBOT, 'Mozilla/5.0']) {
+        const { vary } = await request(path, userAgent)
+        expect(vary).toBe('User-Agent')
+      }
     }
+  })
+
+  it('still caches the page', async () => {
+    const res = await fetch('/hidden-route-rules', {
+      headers: { 'user-agent': GOOGLEBOT },
+    })
+    expect(res.headers.get('cache-control')).toContain('s-maxage=60')
   })
 
   it('does not vary robots.txt', async () => {

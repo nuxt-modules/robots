@@ -11,7 +11,7 @@ import { useNitroApp } from '#nuxtseo/nitro'
 import { getSiteRobotConfig } from './getSiteRobotConfig'
 import { useRuntimeConfigNuxtRobots } from './useRuntimeConfigNuxtRobots'
 
-export function getPathRobotConfig(e: RequestEvent, options?: { userAgent?: string, skipSiteIndexable?: boolean, path?: string }): RobotsContext {
+export function getPathRobotConfig(e: RequestEvent, options?: { userAgent?: string, skipSiteIndexable?: boolean, skipRobotsTxt?: boolean, path?: string }): RobotsContext {
   const runtimeConfig = useRuntimeConfig()
   // has already been resolved
   const { robotsDisabledValue, robotsEnabledValue } = useRuntimeConfigNuxtRobots(e)
@@ -36,9 +36,11 @@ export function getPathRobotConfig(e: RequestEvent, options?: { userAgent?: stri
   // When skipSiteIndexable is set, skip the blanket disallow: / rule, a site-level indexability
   // signal. This allows sitemaps to still generate URLs in non-indexable environments (e.g. staging)
   // while still respecting specific path disallow rules like /admin.
-  const robotsTxtRule = matchRobotsTxtRule(nitroApp._robots.ctx.groups, path, userAgent, {
-    skipRootDisallow: options?.skipSiteIndexable,
-  })
+  const robotsTxtRule = options?.skipRobotsTxt
+    ? null
+    : matchRobotsTxtRule(nitroApp._robots.ctx.groups, path, userAgent, {
+        skipRootDisallow: options?.skipSiteIndexable,
+      })
   if (robotsTxtRule && !robotsTxtRule.allow) {
     return {
       indexable: false,

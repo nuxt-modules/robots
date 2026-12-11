@@ -791,6 +791,7 @@ export default defineNuxtModule<ModuleOptions>({
         getContents: () => `
 import { defineNitroPlugin } from '#nuxtseo/nitro'
 import { useRuntimeConfigNuxtRobots } from ${JSON.stringify(resolve('./runtime/server/composables/useRuntimeConfigNuxtRobots'))}
+import { withUserAgentVary } from ${JSON.stringify(resolve('./runtime/vary'))}
 export default defineNitroPlugin((nitroApp) => {
   nitroApp.hooks.hook('response', (response, event) => {
     const { contentSignalHeader } = useRuntimeConfigNuxtRobots(event)
@@ -799,6 +800,8 @@ export default defineNitroPlugin((nitroApp) => {
     const rule = event.context.robots?.rule
     if (rule && useRuntimeConfigNuxtRobots(event).header)
       response.headers.set('X-Robots-Tag', rule)
+    if (event.context.robotsVaryUserAgent)
+      response.headers.set('Vary', withUserAgentVary(response.headers.get('vary')))
   })
 })
 `,

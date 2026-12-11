@@ -1,6 +1,6 @@
-import { defineEventHandler } from 'nuxt/server'
+import { defineEventHandler, getRouteRules } from 'nuxt/server'
 import { useNitroApp } from '#nuxtseo/nitro'
-import { robotsTxtVariesByUserAgent, withUserAgentVary } from '../../vary'
+import { robotsTxtVariesByUserAgent } from '../../vary'
 import { getPathRobotConfig } from '../composables/getPathRobotConfig'
 import { getSiteIndexableOverride, getSiteRobotConfig } from '../composables/getSiteRobotConfig'
 import { useRuntimeConfigNuxtRobots } from '../composables/useRuntimeConfigNuxtRobots'
@@ -28,8 +28,13 @@ export default defineEventHandler(async (e) => {
     }
     // the rule depends on the user agent, so a cache must not serve one crawler's response to another
     if ((skipSiteIndexable || getSiteRobotConfig(e).indexable) && robotsTxtVariesByUserAgent(useNitroApp()._robots.ctx.groups, `${e.url.pathname}${e.url.search}`, { skipRootDisallow: skipSiteIndexable })) {
-      e.res.headers.set('Vary', withUserAgentVary(e.res.headers.get('vary')))
+      // the response hooks add `Vary: User-Agent` after the Nitro route cache, which skips a response that varies by an unkeyed header
       e.context.robotsVaryUserAgent = true
+      // Nitro caches the page by path and shares the HTML between crawlers. The meta tag then
+      // keeps the rule of the crawlers robots.txt allows, and the header keeps the per-crawler rule.
+      const routeRules = getRouteRules(e) as { cache?: unknown, isr?: unknown }
+      if (routeRules.cache || routeRules.isr)
+        e.context.robotsSharedRule = getPathRobotConfig(e, { skipSiteIndexable, skipRobotsTxt: true }).rule
     }
     e.context.robots = robotConfig
     e.context.robotsSiteIndexableOverride = siteIndexableOverride

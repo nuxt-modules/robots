@@ -57,11 +57,15 @@ try {
   const debugPath = await fetch(`${origin}/__robots__/debug-path.json?path=/private`).then(response => response.json())
   assert.equal(debugPath.path, '/private')
   assert.equal(debugPath.indexable, false)
-  // a crawler-specific noindex is not cached and served to another crawler
-  const gptbot = await fetch(`${origin}/swr`, { headers: { 'user-agent': 'Mozilla/5.0 (compatible; GPTBot/1.1; +https://openai.com/gptbot)' } })
-  const googlebot = await fetch(`${origin}/swr`, { headers: { 'user-agent': 'Mozilla/5.0 (compatible; Googlebot/2.1; +http://www.google.com/bot.html)' } })
-  assert.match(await gptbot.text(), /<meta name="robots" content="noindex, nofollow"/)
+  // the cached HTML keeps crawler-specific rules out, and the header carries them for each request
+  const fetchSwr = userAgent => fetch(`${origin}/swr`, { headers: { 'user-agent': userAgent } })
+  const [gptbot, googlebot] = await Promise.all([
+    fetchSwr('Mozilla/5.0 (compatible; GPTBot/1.1; +https://openai.com/gptbot)'),
+    fetchSwr('Mozilla/5.0 (compatible; Googlebot/2.1; +http://www.google.com/bot.html)'),
+  ])
+  assert.match(await gptbot.text(), /<meta name="robots" content="index, follow/)
   assert.match(await googlebot.text(), /<meta name="robots" content="index, follow/)
+  assert.equal(gptbot.headers.get('x-robots-tag'), 'noindex, nofollow')
   assert.equal(googlebot.headers.get('x-robots-tag'), 'index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1')
   assert.equal(gptbot.headers.get('vary'), 'User-Agent')
   assert.equal(googlebot.headers.get('vary'), 'User-Agent')
