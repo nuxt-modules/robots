@@ -1,6 +1,6 @@
+import { robotsTxtVariesByUserAgent } from '@nuxtjs/robots/util'
 import { defineEventHandler, getRouteRules } from 'nuxt/server'
 import { useNitroApp } from '#nuxtseo/nitro'
-import { robotsTxtVariesByUserAgent } from '../../vary'
 import { getPathRobotConfig } from '../composables/getPathRobotConfig'
 import { getSiteIndexableOverride, getSiteRobotConfig } from '../composables/getSiteRobotConfig'
 import { useRuntimeConfigNuxtRobots } from '../composables/useRuntimeConfigNuxtRobots'

@@ -1,6 +1,6 @@
 import type { RequestEvent } from 'nuxt/server'
 import type { RobotsContext } from '../../types'
-import { matchRobotsTxtRule, normaliseRobotsRouteRule } from '@nuxtjs/robots/util'
+import { matchRobotsTxtRule, matchRobotsTxtRuleForEveryUserAgent, normaliseRobotsRouteRule } from '@nuxtjs/robots/util'
 import { getRequestHeader, matchRouteRules, useRuntimeConfig } from 'nuxt/server'
 import { parseURL, withoutBase, withoutTrailingSlash } from 'ufo'
 // @ts-expect-error Virtual server template registered by the module.
@@ -8,7 +8,6 @@ import { withoutLocalePrefix } from '#nuxt-robots/i18n.mjs'
 // @ts-expect-error Virtual server template registered by the module.
 import { pageMetaMatchers } from '#nuxt-robots/page-meta.mjs'
 import { useNitroApp } from '#nuxtseo/nitro'
-import { matchRobotsTxtRuleForEveryUserAgent } from '../../vary'
 import { getSiteRobotConfig } from './getSiteRobotConfig'
 import { useRuntimeConfigNuxtRobots } from './useRuntimeConfigNuxtRobots'
 

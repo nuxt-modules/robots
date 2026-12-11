@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { matchRobotsTxtRuleForEveryUserAgent, robotsTxtVariesByUserAgent, withUserAgentVary } from '../../src/runtime/vary'
-import { normalizeGroup } from '../../src/util'
+import { withUserAgentVary } from '../../src/runtime/vary'
+import { matchRobotsTxtRuleForEveryUserAgent, normalizeGroup, robotsTxtVariesByUserAgent } from '../../src/util'
 
 const groups = (...input: Parameters<typeof normalizeGroup>[0][]) => input.map(normalizeGroup)
 
@@ -168,6 +168,65 @@ describe('matchRobotsTxtRuleForEveryUserAgent', () => {
       _inheritWildcardRules: true,
     })
     expect(matchRobotsTxtRuleForEveryUserAgent(rules, '/admin')).toEqual({ allow: false, line: 'Disallow: /admin' })
+  })
+})
+
+describe('matchRobotsTxtRuleForEveryUserAgent with phrase groups', () => {
+  it('allows a path that a token group allows beside a phrase group that blocks it', () => {
+    const rules = groups({
+      userAgent: '*',
+      disallow: ['/x'],
+    }, {
+      userAgent: 'Bot',
+      allow: ['/x'],
+    }, {
+      userAgent: 'Bot/preview',
+      disallow: ['/x'],
+    })
+    expect(matchRobotsTxtRuleForEveryUserAgent(rules, '/x')).toBeNull()
+  })
+
+  it('blocks a path that every group blocks', () => {
+    const rules = groups({
+      userAgent: '*',
+      disallow: ['/x'],
+    }, {
+      userAgent: 'Bot',
+      disallow: ['/x'],
+    }, {
+      userAgent: 'Bot/preview',
+      disallow: ['/x'],
+    })
+    expect(matchRobotsTxtRuleForEveryUserAgent(rules, '/x')).toEqual({ allow: false, line: 'Disallow: /x' })
+  })
+
+  it('reads a phrase group on its own, even when its words name another group', () => {
+    const rules = groups({
+      userAgent: '*',
+      disallow: ['/x'],
+    }, {
+      userAgent: 'Preview',
+      disallow: ['/x/'],
+    }, {
+      userAgent: 'Bot preview',
+      allow: ['/x'],
+    })
+    expect(matchRobotsTxtRuleForEveryUserAgent(rules, '/x/a')).toBeNull()
+  })
+
+  it('combines the groups that name the same agent, ignoring case and version', () => {
+    const rules = groups({
+      userAgent: '*',
+      disallow: ['/x'],
+    }, {
+      userAgent: 'Bot',
+      disallow: ['/x'],
+    }, {
+      userAgent: 'bot/2.1',
+      allow: ['/x/a'],
+    })
+    expect(matchRobotsTxtRuleForEveryUserAgent(rules, '/x/a')).toBeNull()
+    expect(matchRobotsTxtRuleForEveryUserAgent(rules, '/x/b')).toEqual({ allow: false, line: 'Disallow: /x' })
   })
 })
 
