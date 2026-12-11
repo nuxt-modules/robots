@@ -11,6 +11,8 @@ await setup({
   build: true,
   nuxtConfig: {
     robots: {
+      // these tests read the robots.txt rule for each crawler
+      pageRulesByUserAgent: true,
       groups: [
         {
           userAgent: ['Googlebot'],

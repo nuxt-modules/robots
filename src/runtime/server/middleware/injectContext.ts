@@ -1,4 +1,6 @@
-import { defineEventHandler } from 'nuxt/server'
+import { robotsTxtVariesByUserAgent } from '@nuxtjs/robots/util'
+import { defineEventHandler, getRouteRules } from 'nuxt/server'
+import { useNitroApp } from '#nuxtseo/nitro'
 import { getPathRobotConfig } from '../composables/getPathRobotConfig'
 import { getSiteIndexableOverride, getSiteRobotConfig } from '../composables/getSiteRobotConfig'
 import { useRuntimeConfigNuxtRobots } from '../composables/useRuntimeConfigNuxtRobots'
@@ -15,13 +17,24 @@ export default defineEventHandler(async (e) => {
   }
   const nuxtRobotsConfig = useRuntimeConfigNuxtRobots(e)
   if (nuxtRobotsConfig) {
-    const { header } = nuxtRobotsConfig
+    const { header, pageRulesByUserAgent } = nuxtRobotsConfig
     // a preview or a wildcard `Disallow: /`, which useRobotsRule() can't see in Site Config
     const siteIndexableOverride = getSiteIndexableOverride(e)
     // a preview skips the Site Config check, but never a wildcard `Disallow: /`
-    const robotConfig = getPathRobotConfig(e, { skipSiteIndexable: siteIndexableOverride === true })
+    const skipSiteIndexable = siteIndexableOverride === true
+    const robotConfig = getPathRobotConfig(e, { skipSiteIndexable })
     if (header) {
       e.res.headers.set('X-Robots-Tag', robotConfig.rule)
+    }
+    // the rule depends on the user agent, so a cache must not serve one crawler's response to another
+    if (pageRulesByUserAgent && (skipSiteIndexable || getSiteRobotConfig(e).indexable) && robotsTxtVariesByUserAgent(useNitroApp()._robots.ctx.groups, `${e.url.pathname}${e.url.search}`, { skipRootDisallow: skipSiteIndexable })) {
+      // the response hooks add `Vary: User-Agent` after the Nitro route cache, which skips a response that varies by an unkeyed header
+      e.context.robotsVaryUserAgent = true
+      // Nitro caches the page by path and shares the HTML between crawlers. The meta tag then
+      // keeps the rule of the crawlers robots.txt allows, and the header keeps the per-crawler rule.
+      const routeRules = getRouteRules(e) as { cache?: unknown, isr?: unknown }
+      if (routeRules.cache || routeRules.isr)
+        e.context.robotsSharedRule = getPathRobotConfig(e, { skipSiteIndexable, skipRobotsTxt: true }).rule
     }
     e.context.robots = robotConfig
     e.context.robotsSiteIndexableOverride = siteIndexableOverride
