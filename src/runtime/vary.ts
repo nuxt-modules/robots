@@ -11,16 +11,17 @@ const PRODUCT_TOKEN_RE = /^[\w-]+$/
  * A cached response for such a path must vary by `User-Agent`.
  *
  * Each group value is tried as a User-Agent header against all groups, as the page rule does.
- * A phrase value, such as `Bot/preview`, sits in a comment, so it carries no product token.
+ * A phrase value, such as `Bot/preview`, is tried as written and inside a comment, where it carries no product token.
  */
 export function robotsTxtVariesByUserAgent(groups: RobotsGroupResolved[], path: string, options?: { skipRootDisallow?: boolean }): boolean {
   const allows = (userAgent?: string) => matchRobotsTxtRule(groups, path, userAgent, options)?.allow !== false
   const probes = new Set(groups.flatMap(group => group.userAgent)
     .map(userAgent => userAgent.trim().replace(GROUP_TOKEN_SUFFIX_RE, ''))
     .filter(Boolean)
-    .map(value => PRODUCT_TOKEN_RE.test(value)
-      ? value
-      : `(+${value})`))
+    // a phrase can also start a product, such as `Bot/preview`, which names a `Bot` group too
+    .flatMap(value => PRODUCT_TOKEN_RE.test(value)
+      ? [value]
+      : [value, `(+${value})`]))
   if (!probes.size)
     return false
   const wildcardAllows = allows()
