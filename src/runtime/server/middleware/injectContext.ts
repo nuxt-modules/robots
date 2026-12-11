@@ -1,4 +1,6 @@
 import { defineEventHandler } from 'nuxt/server'
+import { useNitroApp } from '#nuxtseo/nitro'
+import { robotsTxtVariesByUserAgent, withUserAgentVary } from '../../vary'
 import { getPathRobotConfig } from '../composables/getPathRobotConfig'
 import { getSiteIndexableOverride, getSiteRobotConfig } from '../composables/getSiteRobotConfig'
 import { useRuntimeConfigNuxtRobots } from '../composables/useRuntimeConfigNuxtRobots'
@@ -19,9 +21,15 @@ export default defineEventHandler(async (e) => {
     // a preview or a wildcard `Disallow: /`, which useRobotsRule() can't see in Site Config
     const siteIndexableOverride = getSiteIndexableOverride(e)
     // a preview skips the Site Config check, but never a wildcard `Disallow: /`
-    const robotConfig = getPathRobotConfig(e, { skipSiteIndexable: siteIndexableOverride === true })
+    const skipSiteIndexable = siteIndexableOverride === true
+    const robotConfig = getPathRobotConfig(e, { skipSiteIndexable })
     if (header) {
       e.res.headers.set('X-Robots-Tag', robotConfig.rule)
+    }
+    // the rule depends on the user agent, so a cache must not serve one crawler's response to another
+    if ((skipSiteIndexable || getSiteRobotConfig(e).indexable) && robotsTxtVariesByUserAgent(useNitroApp()._robots.ctx.groups, `${e.url.pathname}${e.url.search}`, { skipRootDisallow: skipSiteIndexable })) {
+      e.res.headers.set('Vary', withUserAgentVary(e.res.headers.get('vary')))
+      e.context.robotsVaryUserAgent = true
     }
     e.context.robots = robotConfig
     e.context.robotsSiteIndexableOverride = siteIndexableOverride

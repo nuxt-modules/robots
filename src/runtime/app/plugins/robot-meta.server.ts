@@ -1,5 +1,6 @@
 import type { NuxtRobotsRuntimeConfig } from '../../types'
-import { defineNuxtPlugin, useHead, useRequestEvent, useRuntimeConfig } from 'nuxt/app'
+import { defineNuxtPlugin, useHead, useRequestEvent, useResponseHeader, useRuntimeConfig } from 'nuxt/app'
+import { withUserAgentVary } from '../../vary'
 
 export default defineNuxtPlugin({
   setup(nuxtApp) {
@@ -9,6 +10,11 @@ export default defineNuxtPlugin({
     // set from nitro, not available for internal routes
     if (!ctx || !event)
       return
+    // the Nitro route cache stores the headers set while rendering, and skips a response that varies by an unkeyed header
+    if (event.context.robotsVaryUserAgent) {
+      const vary = useResponseHeader('Vary')
+      vary.value = withUserAgentVary(vary.value)
+    }
     const prerenderedNotFound = import.meta.prerender && event.path === '/404.html'
     const { robotsDisabledValue } = useRuntimeConfig()['nuxt-robots'] as NuxtRobotsRuntimeConfig
     if (prerenderedNotFound) {
