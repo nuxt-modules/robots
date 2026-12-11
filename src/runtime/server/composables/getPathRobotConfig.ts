@@ -8,6 +8,7 @@ import { withoutLocalePrefix } from '#nuxt-robots/i18n.mjs'
 // @ts-expect-error Virtual server template registered by the module.
 import { pageMetaMatchers } from '#nuxt-robots/page-meta.mjs'
 import { useNitroApp } from '#nuxtseo/nitro'
+import { matchRobotsTxtRuleForEveryUserAgent } from '../../vary'
 import { getSiteRobotConfig } from './getSiteRobotConfig'
 import { useRuntimeConfigNuxtRobots } from './useRuntimeConfigNuxtRobots'
 
@@ -27,7 +28,7 @@ export function getPathRobotConfig(e: RequestEvent, options?: { userAgent?: stri
     }
   }
   const path = options?.path || `${e.url.pathname}${e.url.search}`
-  // the `*` groups decide the page rule, unless the site opts in to a rule for each crawler
+  // the page rule is the same for every crawler, unless the site opts in to a rule for each crawler
   let userAgent = options?.userAgent
   if (!userAgent && pageRulesByUserAgent) {
     userAgent = getRequestHeader(e, 'User-Agent')
@@ -37,11 +38,13 @@ export function getPathRobotConfig(e: RequestEvent, options?: { userAgent?: stri
   // When skipSiteIndexable is set, skip the blanket disallow: / rule, a site-level indexability
   // signal. This allows sitemaps to still generate URLs in non-indexable environments (e.g. staging)
   // while still respecting specific path disallow rules like /admin.
+  const robotsTxtOptions = { skipRootDisallow: options?.skipSiteIndexable }
+  // without a user agent, robots.txt blocks the page only when it blocks every crawler
   const robotsTxtRule = options?.skipRobotsTxt
     ? null
-    : matchRobotsTxtRule(nitroApp._robots.ctx.groups, path, userAgent, {
-        skipRootDisallow: options?.skipSiteIndexable,
-      })
+    : userAgent || pageRulesByUserAgent
+      ? matchRobotsTxtRule(nitroApp._robots.ctx.groups, path, userAgent, robotsTxtOptions)
+      : matchRobotsTxtRuleForEveryUserAgent(nitroApp._robots.ctx.groups, path, robotsTxtOptions)
   if (robotsTxtRule && !robotsTxtRule.allow) {
     return {
       indexable: false,

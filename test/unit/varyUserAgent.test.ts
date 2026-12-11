@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { robotsTxtVariesByUserAgent, withUserAgentVary } from '../../src/runtime/vary'
+import { matchRobotsTxtRuleForEveryUserAgent, robotsTxtVariesByUserAgent, withUserAgentVary } from '../../src/runtime/vary'
 import { normalizeGroup } from '../../src/util'
 
 const groups = (...input: Parameters<typeof normalizeGroup>[0][]) => input.map(normalizeGroup)
@@ -121,6 +121,53 @@ describe('robotsTxtVariesByUserAgent', () => {
     })
     expect(robotsTxtVariesByUserAgent(rules, '/admin')).toBe(false)
     expect(robotsTxtVariesByUserAgent(rules, '/')).toBe(false)
+  })
+})
+
+describe('matchRobotsTxtRuleForEveryUserAgent', () => {
+  it('allows a path that a named group allows', () => {
+    const rules = groups({
+      userAgent: '*',
+      disallow: ['/catalog/'],
+    }, {
+      userAgent: 'Googlebot',
+      allow: ['/catalog/'],
+    })
+    expect(matchRobotsTxtRuleForEveryUserAgent(rules, '/catalog/shoes')).toBeNull()
+  })
+
+  it('returns the * rule when every group blocks the path', () => {
+    const rules = groups({
+      userAgent: '*',
+      disallow: ['/private/'],
+    }, {
+      userAgent: 'Googlebot',
+      disallow: ['/private/'],
+    }, {
+      userAgent: 'GPTBot',
+      disallow: ['/'],
+    })
+    expect(matchRobotsTxtRuleForEveryUserAgent(rules, '/private/a')).toEqual({ allow: false, line: 'Disallow: /private/' })
+  })
+
+  it('allows a path that only a named group blocks', () => {
+    const rules = groups({ userAgent: '*', disallow: [] }, {
+      userAgent: 'GPTBot',
+      disallow: ['/'],
+    })
+    expect(matchRobotsTxtRuleForEveryUserAgent(rules, '/')).toBeNull()
+  })
+
+  it('keeps the * rules for a robots.txt group with only AI preference lines', () => {
+    const rules = groups({
+      userAgent: '*',
+      disallow: ['/admin'],
+    }, {
+      userAgent: 'GPTBot',
+      contentUsage: ['train-ai=n'],
+      _inheritWildcardRules: true,
+    })
+    expect(matchRobotsTxtRuleForEveryUserAgent(rules, '/admin')).toEqual({ allow: false, line: 'Disallow: /admin' })
   })
 })
 

@@ -158,8 +158,8 @@ export interface ModuleOptions {
   /**
    * Give each crawler its own page rule from the robots.txt groups that name it.
    *
-   * By default, the `<meta name="robots">` tag and the `X-Robots-Tag` header use the `*` groups.
-   * Then every crawler gets the same page rule, and caches can share the page.
+   * By default, robots.txt makes a page `noindex` only when it blocks the path for every group,
+   * `*` and named. Then every crawler gets the same page rule, and caches can share the page.
    *
    * When enabled, the rule depends on the request `User-Agent` header, and the response gets
    * `Vary: User-Agent`. A CDN can then keep a copy for each `User-Agent` value, and some CDNs
