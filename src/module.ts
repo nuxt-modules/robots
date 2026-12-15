@@ -330,7 +330,7 @@ export default defineNuxtModule<ModuleOptions>({
     // Route rule matching strips locale prefixes. Apps without i18n get an identity function and no i18n runtime code.
     addServerTemplate({
       filename: '#nuxt-robots/i18n.mjs',
-      getContents: () => hasNuxtModule('@nuxtjs/i18n') || nuxt.options.runtimeConfig.public.i18n
+      getContents: () => hasNuxtModule('@nuxtjs/i18n', nuxt) || nuxt.options.runtimeConfig.public.i18n
         ? `export { withoutLocalePrefix } from ${JSON.stringify(resolve('./runtime/server/util/withoutLocalePrefix'))}`
         : 'export const withoutLocalePrefix = path => path',
     })
