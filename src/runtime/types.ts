@@ -241,6 +241,7 @@ export interface NuxtRobotsRuntimeConfig {
   robotsDisabledValue: string
   cacheControl: string | false
   botDetection: boolean
+  pageRulesByUserAgent: boolean
 }
 
 export interface BotDetectionData {

@@ -618,6 +618,55 @@ export function matchRobotsTxtRule(
 }
 
 /**
+ * The rules each agent obeys: one set for the `*` groups, and one set for each agent a group names.
+ * Groups naming the same agent combine, ignoring case and a version or `*` suffix (RFC 9309 2.2.1).
+ * A group with only AI preference lines also carries the `*` rules, as in the served robots.txt.
+ * The sets come from the group values alone, so no User-Agent header is parsed.
+ */
+function agentRuleSets(groups: (RobotsGroupInput | RobotsGroupResolved)[], options?: { skipRootDisallow?: boolean }): { wildcard: Required<RobotsGroupResolved>['_rules'], agents: Required<RobotsGroupResolved>['_rules'][] } {
+  const resolved = groups.map(resolveGroup)
+  const agentKey = (userAgent: string) => userAgent.trim().replace(GROUP_TOKEN_SUFFIX_RE, '').toLowerCase()
+  const applicable = (rules: Required<RobotsGroupResolved>['_rules']) => options?.skipRootDisallow
+    ? rules.filter(r => r.pattern !== '/')
+    : rules
+  const keys = new Set(resolved.flatMap(g => g.userAgent).filter(ua => ua !== '*').map(agentKey).filter(Boolean))
+  return {
+    wildcard: applicable(combinedRules(resolved.filter(g => g.userAgent.includes('*')), resolved)),
+    agents: [...keys].map(key => applicable(combinedRules(resolved.filter(g => g.userAgent.some(ua => ua !== '*' && agentKey(ua) === key)), resolved))),
+  }
+}
+
+/**
+ * The robots.txt rule that blocks the path for every agent: the `*` groups and each named agent.
+ * Returns `null` when any of them allows the path.
+ */
+export function matchRobotsTxtRuleForEveryUserAgent(
+  groups: (RobotsGroupInput | RobotsGroupResolved)[],
+  path: string,
+  options?: { skipRootDisallow?: boolean },
+): { allow: boolean, line: string } | null {
+  const { wildcard, agents } = agentRuleSets(groups, options)
+  const rule = matchPathToRule(path, wildcard)
+  if (rule?.allow !== false || agents.some(rules => matchPathToRule(path, rules)?.allow !== false))
+    return null
+  return { allow: false, line: `Disallow: ${rule.pattern}` }
+}
+
+/**
+ * Whether robots.txt decides the path differently for a named agent than for the `*` groups.
+ * A cached response for such a path must vary by `User-Agent`.
+ */
+export function robotsTxtVariesByUserAgent(
+  groups: (RobotsGroupInput | RobotsGroupResolved)[],
+  path: string,
+  options?: { skipRootDisallow?: boolean },
+): boolean {
+  const { wildcard, agents } = agentRuleSets(groups, options)
+  const wildcardAllows = matchPathToRule(path, wildcard)?.allow !== false
+  return agents.some(rules => (matchPathToRule(path, rules)?.allow !== false) !== wildcardAllows)
+}
+
+/**
  * Whether the `*` groups block the whole site: one of them has `Disallow: /`, and the
  * combined `*` rules still disallow the root. Rules that allow the root back, such as
  * `Disallow: /` + `Allow: /$`, leave the site indexable.

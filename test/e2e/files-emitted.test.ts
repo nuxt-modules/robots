@@ -10,6 +10,10 @@ describe('files emitted', async () => {
   await setup({
     rootDir: resolve('../fixtures/public-robots-txt'),
     build: true,
+    nuxtConfig: {
+      // the page decision test reads the robots.txt rule for one crawler
+      robots: { pageRulesByUserAgent: true },
+    },
   })
 
   it('should not emit _robots.txt', () => {

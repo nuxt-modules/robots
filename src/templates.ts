@@ -35,6 +35,8 @@ export {}
     eventContext: `robots?: RobotsContext
 robotsProduction?: RobotsContext
 robotsSiteIndexableOverride?: boolean
+robotsSharedRule?: string
+robotsVaryUserAgent?: true
 robotsMetaRendered?: true`,
     nitroInterfaces: {
       NitroApp: `_robots: {
