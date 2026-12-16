@@ -46,6 +46,7 @@ export type BotName
     | 'yahoo'
     | 'applebot'
   // Social media bots
+    | 'telegram'
     | 'twitter'
     | 'facebook'
     | 'linkedin'
@@ -57,6 +58,7 @@ export type BotName
     | 'semrush'
     | 'screaming-frog'
     | 'moz'
+    | 'dataforseo'
   // AI bots
     | 'anthropic'
     | 'claude'
@@ -185,6 +187,12 @@ export const KNOWN_SEARCH_BOTS: BotPattern[] = [
 ]
 
 export const SOCIAL_BOTS: BotPattern[] = [
+  // Before Twitter: Telegram's agent is "TelegramBot (like TwitterBot)", and
+  // the first matching definition wins.
+  {
+    pattern: 'telegrambot',
+    name: 'telegram',
+  },
   {
     pattern: 'twitterbot',
     name: 'twitter',
@@ -236,6 +244,11 @@ export const SEO_BOTS: BotPattern[] = [
   {
     pattern: 'rogerbot',
     name: 'moz',
+  },
+  {
+    pattern: 'dataforseobot',
+    name: 'dataforseo',
+    secondaryPatterns: ['dataforseo.com'],
   },
 ]
 

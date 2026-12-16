@@ -59,6 +59,26 @@ describe('bot Detection from Headers', () => {
   })
 
   // Test SEO bots
+  it('identifies Telegram, whose agent says "like TwitterBot", as Telegram', () => {
+    const result = isBotFromHeaders({
+      'user-agent': 'TelegramBot (like TwitterBot)',
+    })
+    expect(result.isBot).toBe(true)
+    expect(result.data?.botName).toBe('telegram')
+    expect(result.data?.botCategory).toBe('social')
+    expect(result.data?.trusted).toBe(true)
+  })
+
+  it('identifies DataForSEO bot correctly', () => {
+    const result = isBotFromHeaders({
+      'user-agent': 'Mozilla/5.0 (compatible; DataForSeoBot/1.0; +https://dataforseo.com/dataforseo-bot)',
+    })
+    expect(result.isBot).toBe(true)
+    expect(result.data?.botName).toBe('dataforseo')
+    expect(result.data?.botCategory).toBe('seo')
+    expect(result.data?.trusted).toBe(true)
+  })
+
   it('identifies Ahrefs bot correctly', () => {
     const result = isBotFromHeaders({
       'user-agent': 'Mozilla/5.0 (compatible; AhrefsBot/7.0; +http://ahrefs.com/robot/)',
