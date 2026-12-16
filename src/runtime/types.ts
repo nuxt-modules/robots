@@ -1,4 +1,4 @@
-import type { BotCategory, BotName } from '@nuxtjs/robots/util'
+import type { BotCategory, BotName, VerifiedBotCategory } from '@nuxtjs/robots/util'
 import type { RequestEvent } from 'nuxt/server'
 import type { ComputedRef } from 'vue'
 
@@ -176,6 +176,8 @@ export interface BotDetectionContext {
   botName?: BotName
   botCategory?: BotCategory
   trusted?: boolean
+  /** Cloudflare's verified bot category, for a bot Cloudflare verifies. */
+  verifiedBotCategory?: VerifiedBotCategory
 }
 
 // Hook payload for fingerprinting bot detection events
@@ -194,6 +196,7 @@ export interface BotInfo {
   name?: BotName
   category?: BotCategory
   trusted?: boolean
+  verifiedBotCategory?: VerifiedBotCategory
   method?: 'headers' | 'fingerprint'
 }
 
@@ -209,6 +212,8 @@ export interface UseBotDetectionReturn {
   isBot: ComputedRef<boolean>
   botName: ComputedRef<BotName | undefined>
   botCategory: ComputedRef<BotCategory | undefined>
+  /** Cloudflare's verified bot category, for a bot Cloudflare verifies. */
+  verifiedBotCategory: ComputedRef<VerifiedBotCategory | undefined>
   trusted: ComputedRef<boolean | undefined>
   reset: () => void
 }
@@ -249,6 +254,7 @@ export interface BotDetectionData {
     botName: BotName
     botCategory: BotCategory
     trusted: boolean
+    verifiedBotCategory?: VerifiedBotCategory
   }
 }
 
@@ -256,4 +262,5 @@ export interface PatternMapValue {
   botName: BotName
   botCategory: BotCategory
   trusted: boolean
+  verifiedBotCategory?: VerifiedBotCategory
 }

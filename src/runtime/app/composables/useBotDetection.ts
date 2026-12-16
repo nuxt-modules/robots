@@ -60,6 +60,9 @@ export function useBotDetection(options: UseBotDetectionOptions = {}): UseBotDet
     // Bot category
     botCategory: computed(() => botContext.value?.botCategory),
 
+    // Cloudflare's verified bot category, when Cloudflare verifies the bot
+    verifiedBotCategory: computed(() => botContext.value?.verifiedBotCategory),
+
     // Whether the bot is trusted
     trusted: computed(() => botContext.value?.trusted),
 

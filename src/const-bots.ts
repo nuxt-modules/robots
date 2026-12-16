@@ -5,10 +5,33 @@
  * Separated from util.ts for better organization and easier maintenance.
  */
 
+/**
+ * Cloudflare's verified bot category, named exactly as Cloudflare names it
+ * (the `verifiedBotCategory` field of its analytics). A bot Cloudflare does not
+ * verify has none.
+ */
+export type VerifiedBotCategory
+  = | 'Search Engine Crawler'
+    | 'Search Engine Optimization'
+    | 'AI Crawler'
+    | 'AI Search'
+    | 'AI Assistant'
+    | 'Page Preview'
+    | 'Security'
+    | 'Monitoring & Analytics'
+    | 'Advertising & Marketing'
+    | 'Academic Research'
+    | 'Accessibility'
+    | 'Webhooks'
+    | 'Other'
+    | (string & Record<never, never>)
+
 export interface BotPattern {
   pattern: string
   name: string
   secondaryPatterns?: string[]
+  /** Cloudflare's verified bot category for this agent, when Cloudflare verifies it. */
+  verifiedBotCategory?: VerifiedBotCategory
 }
 
 // Bot categories (what type of service/purpose the bot serves)
@@ -45,6 +68,17 @@ export type BotName
     | 'duckduckbot'
     | 'yahoo'
     | 'applebot'
+    | 'brave'
+    | 'keenable'
+    | 'linkup'
+    | 'epochal'
+    | 'unfragile'
+    | 'exa'
+    | 'qwant'
+    | 'seznam'
+    | 'coccoc'
+    | 'desearch'
+    | 'sofya'
   // Social media bots
     | 'telegram'
     | 'twitter'
@@ -52,6 +86,10 @@ export type BotName
     | 'linkedin'
     | 'pinterest'
     | 'discord'
+    | 'slack'
+    | 'skype'
+    | 'iframely'
+    | 'google-image-proxy'
   // SEO bots
     | 'majestic12'
     | 'ahrefs'
@@ -59,6 +97,9 @@ export type BotName
     | 'screaming-frog'
     | 'moz'
     | 'dataforseo'
+    | 'lighthouse'
+    | 'clearscope'
+    | 'babbar'
   // AI bots
     | 'anthropic'
     | 'claude'
@@ -72,6 +113,14 @@ export type BotName
     | 'commoncrawl'
     | 'perplexity'
     | 'meta-webindexer'
+    | 'meta-externalagent'
+    | 'googleother'
+    | 'amazon'
+    | 'petal'
+    | 'river'
+    | 'shap'
+    | 'mistral'
+    | 'duckassist'
   // HTTP tools
     | 'requests'
     | 'wget'
@@ -155,34 +204,103 @@ export const KNOWN_SEARCH_BOTS: BotPattern[] = [
     pattern: 'googlebot',
     name: 'googlebot',
     secondaryPatterns: ['google.com/bot.html'],
+    verifiedBotCategory: 'Search Engine Crawler',
   },
   {
     pattern: 'bingbot',
     name: 'bingbot',
     secondaryPatterns: ['msnbot'],
+    verifiedBotCategory: 'Search Engine Crawler',
   },
   {
     pattern: 'yandexbot',
     name: 'yandexbot',
+    verifiedBotCategory: 'Search Engine Crawler',
+  },
+  {
+    pattern: 'yandexrenderresourcesbot',
+    name: 'yandexbot',
+    verifiedBotCategory: 'Search Engine Crawler',
   },
   {
     pattern: 'baiduspider',
     name: 'baiduspider',
     secondaryPatterns: ['baidu.com'],
+    verifiedBotCategory: 'Search Engine Crawler',
   },
   {
     pattern: 'duckduckbot',
     name: 'duckduckbot',
     secondaryPatterns: ['duckduckgo.com'],
+    verifiedBotCategory: 'Search Engine Crawler',
   },
   {
     pattern: 'slurp',
     name: 'yahoo',
+    verifiedBotCategory: 'Search Engine Crawler',
   },
+  // Cloudflare files Applebot and Brave Search as AI Search.
   {
     pattern: 'applebot',
     name: 'applebot',
     secondaryPatterns: ['apple.com/go/applebot'],
+    verifiedBotCategory: 'AI Search',
+  },
+  {
+    pattern: 'bravebot',
+    name: 'brave',
+    verifiedBotCategory: 'AI Search',
+  },
+  {
+    pattern: 'keenablebot',
+    name: 'keenable',
+    verifiedBotCategory: 'Search Engine Crawler',
+  },
+  {
+    pattern: 'linkupbot',
+    name: 'linkup',
+    verifiedBotCategory: 'Search Engine Crawler',
+  },
+  {
+    pattern: 'epochal-search',
+    name: 'epochal',
+    verifiedBotCategory: 'Search Engine Crawler',
+  },
+  {
+    pattern: 'unfragilebot',
+    name: 'unfragile',
+    verifiedBotCategory: 'Search Engine Crawler',
+  },
+  {
+    pattern: 'exasearchbot',
+    name: 'exa',
+    secondaryPatterns: ['exauser'],
+    verifiedBotCategory: 'Search Engine Crawler',
+  },
+  {
+    pattern: 'qwantbot',
+    name: 'qwant',
+    verifiedBotCategory: 'Search Engine Crawler',
+  },
+  {
+    pattern: 'seznambot',
+    name: 'seznam',
+    verifiedBotCategory: 'Search Engine Crawler',
+  },
+  {
+    pattern: 'coccocbot',
+    name: 'coccoc',
+    verifiedBotCategory: 'Search Engine Crawler',
+  },
+  {
+    pattern: 'desearchbot',
+    name: 'desearch',
+    verifiedBotCategory: 'Search Engine Crawler',
+  },
+  {
+    pattern: 'sofyabot',
+    name: 'sofya',
+    verifiedBotCategory: 'Search Engine Crawler',
   },
 ]
 
@@ -192,21 +310,27 @@ export const SOCIAL_BOTS: BotPattern[] = [
   {
     pattern: 'telegrambot',
     name: 'telegram',
+    verifiedBotCategory: 'Page Preview',
   },
   {
     pattern: 'twitterbot',
     name: 'twitter',
     secondaryPatterns: ['twitter'],
+    verifiedBotCategory: 'Page Preview',
   },
+  // Only Facebook's own preview agents: Meta's crawlers also link
+  // developers.facebook.com, and they are no link preview.
   {
     pattern: 'facebookexternalhit',
     name: 'facebook',
-    secondaryPatterns: ['facebook.com'],
+    secondaryPatterns: ['facebookcatalog'],
+    verifiedBotCategory: 'Page Preview',
   },
   {
     pattern: 'linkedinbot',
     name: 'linkedin',
     secondaryPatterns: ['linkedin'],
+    verifiedBotCategory: 'Page Preview',
   },
   {
     pattern: 'pinterestbot',
@@ -217,6 +341,37 @@ export const SOCIAL_BOTS: BotPattern[] = [
     pattern: 'discordbot',
     name: 'discord',
     secondaryPatterns: ['discordapp'],
+    verifiedBotCategory: 'Page Preview',
+  },
+  {
+    pattern: 'slack-imgproxy',
+    name: 'slack',
+    verifiedBotCategory: 'Page Preview',
+  },
+  {
+    pattern: 'slackbot-linkexpanding',
+    name: 'slack',
+  },
+  // Slack's plain agent delivers webhooks, not previews.
+  {
+    pattern: 'slackbot',
+    name: 'slack',
+    verifiedBotCategory: 'Webhooks',
+  },
+  {
+    pattern: 'skypeuripreview',
+    name: 'skype',
+    verifiedBotCategory: 'Page Preview',
+  },
+  {
+    pattern: 'iframely',
+    name: 'iframely',
+    verifiedBotCategory: 'Page Preview',
+  },
+  {
+    pattern: 'googleimageproxy',
+    name: 'google-image-proxy',
+    verifiedBotCategory: 'Page Preview',
   },
 ]
 
@@ -225,16 +380,25 @@ export const SEO_BOTS: BotPattern[] = [
     pattern: 'mj12bot',
     name: 'majestic12',
     secondaryPatterns: ['majestic12.co.uk/bot'],
+    verifiedBotCategory: 'Search Engine Optimization',
   },
   {
     pattern: 'ahrefsbot',
     name: 'ahrefs',
     secondaryPatterns: ['ahrefs.com'],
+    verifiedBotCategory: 'Search Engine Optimization',
+  },
+  // SemrushBot-SI feeds Semrush's AI tools; Cloudflare files it as AI Crawler.
+  {
+    pattern: 'semrushbot-si',
+    name: 'semrush',
+    verifiedBotCategory: 'AI Crawler',
   },
   {
     pattern: 'semrushbot',
     name: 'semrush',
     secondaryPatterns: ['semrush.com/bot'],
+    verifiedBotCategory: 'Search Engine Optimization',
   },
   {
     pattern: 'screaming frog',
@@ -246,13 +410,62 @@ export const SEO_BOTS: BotPattern[] = [
     name: 'moz',
   },
   {
+    pattern: 'dotbot',
+    name: 'moz',
+    verifiedBotCategory: 'Search Engine Optimization',
+  },
+  {
     pattern: 'dataforseobot',
     name: 'dataforseo',
     secondaryPatterns: ['dataforseo.com'],
+    verifiedBotCategory: 'Search Engine Optimization',
+  },
+  {
+    pattern: 'chrome-lighthouse',
+    name: 'lighthouse',
+    verifiedBotCategory: 'Search Engine Optimization',
+  },
+  {
+    pattern: 'clearscopebot',
+    name: 'clearscope',
+    verifiedBotCategory: 'Search Engine Optimization',
+  },
+  {
+    pattern: 'barkrowler',
+    name: 'babbar',
+    verifiedBotCategory: 'Search Engine Optimization',
   },
 ]
 
 export const AI_BOTS: BotPattern[] = [
+  // Specific agents first: they share anthropic.com or openai.com with the
+  // broader entries below, and the first matching entry wins. Names stay the
+  // ones those broader entries gave.
+  {
+    pattern: 'claudebot',
+    name: 'anthropic',
+    verifiedBotCategory: 'AI Crawler',
+  },
+  {
+    pattern: 'claude-user',
+    name: 'anthropic',
+    verifiedBotCategory: 'AI Assistant',
+  },
+  {
+    pattern: 'claude-searchbot',
+    name: 'anthropic',
+    verifiedBotCategory: 'AI Search',
+  },
+  {
+    pattern: 'chatgpt-user',
+    name: 'gpt',
+    verifiedBotCategory: 'AI Assistant',
+  },
+  {
+    pattern: 'oai-searchbot',
+    name: 'gpt',
+    verifiedBotCategory: 'Search Engine Crawler',
+  },
   {
     pattern: 'anthropic',
     name: 'anthropic',
@@ -265,6 +478,7 @@ export const AI_BOTS: BotPattern[] = [
     pattern: 'gptbot',
     name: 'gpt',
     secondaryPatterns: ['openai.com'],
+    verifiedBotCategory: 'AI Crawler',
   },
   {
     pattern: 'google-extended',
@@ -277,6 +491,7 @@ export const AI_BOTS: BotPattern[] = [
   {
     pattern: 'bytespider',
     name: 'bytespider',
+    verifiedBotCategory: 'Search Engine Crawler',
   },
   {
     pattern: 'diffbot',
@@ -305,6 +520,47 @@ export const AI_BOTS: BotPattern[] = [
   {
     pattern: 'meta-webindexer',
     name: 'meta-webindexer',
+    verifiedBotCategory: 'Page Preview',
+  },
+  {
+    pattern: 'meta-externalagent',
+    name: 'meta-externalagent',
+    verifiedBotCategory: 'AI Crawler',
+  },
+  {
+    pattern: 'googleother',
+    name: 'googleother',
+    verifiedBotCategory: 'AI Crawler',
+  },
+  {
+    pattern: 'amazonbot',
+    name: 'amazon',
+    verifiedBotCategory: 'AI Crawler',
+  },
+  {
+    pattern: 'petalbot',
+    name: 'petal',
+    verifiedBotCategory: 'AI Crawler',
+  },
+  {
+    pattern: 'riverbot',
+    name: 'river',
+    verifiedBotCategory: 'AI Crawler',
+  },
+  {
+    pattern: 'shapbot',
+    name: 'shap',
+    verifiedBotCategory: 'AI Search',
+  },
+  {
+    pattern: 'mistralai-user',
+    name: 'mistral',
+    verifiedBotCategory: 'AI Assistant',
+  },
+  {
+    pattern: 'duckassistbot',
+    name: 'duckassist',
+    verifiedBotCategory: 'AI Assistant',
   },
 ]
 
