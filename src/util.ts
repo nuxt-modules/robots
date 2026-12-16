@@ -1,4 +1,4 @@
-import type { BotCategory, BotName } from './const-bots'
+import type { BotCategory, BotName, VerifiedBotCategory } from './const-bots'
 import type { BotDetectionContext, ParsedRobotsTxt, PatternMapValue, RobotsGroupInput, RobotsGroupResolved, RobotsRouteRuleConfig } from './runtime/types'
 import { createDefu } from 'defu'
 import { withoutLeadingSlash } from 'ufo'
@@ -881,6 +881,7 @@ export function createPatternMap(): Map<string, PatternMapValue> {
           botName: bot.name as BotName,
           botCategory: def.type,
           trusted: def.trusted,
+          verifiedBotCategory: bot.verifiedBotCategory,
         })
       }
     }
@@ -912,6 +913,7 @@ export function isBotFromHeaders(
     botName: BotName
     botCategory: BotCategory
     trusted: boolean
+    verifiedBotCategory?: VerifiedBotCategory
   }
 } {
   const userAgent = readUserAgent(headers)
@@ -935,6 +937,7 @@ export function isBotFromHeaders(
         botName: bot.name as BotName,
         botCategory: definition.type,
         trusted: definition.trusted,
+        verifiedBotCategory: bot.verifiedBotCategory,
       },
     }
   }
@@ -955,6 +958,7 @@ export function isBotFromHeaders(
         botName: botData.botName,
         botCategory: botData.botCategory,
         trusted: botData.trusted,
+        verifiedBotCategory: botData.verifiedBotCategory,
       },
     }
   }
@@ -980,6 +984,7 @@ export function getBotDetection(
       botName: detection.data.botName,
       botCategory: detection.data.botCategory,
       trusted: detection.data.trusted,
+      verifiedBotCategory: detection.data.verifiedBotCategory,
     }
   }
 
@@ -1017,6 +1022,7 @@ export function getBotInfo(
     name: detection.botName,
     category: detection.botCategory,
     trusted: detection.trusted,
+    verifiedBotCategory: detection.verifiedBotCategory,
     method: detection.detectionMethod,
   }
 }
