@@ -1117,32 +1117,88 @@ function skipScriptContent(html: string, start: number): number {
   return len
 }
 
+// Exact case-sensitive WHATWG HTML5 named character references that decode to
+// Unicode whitespace or ASCII punctuation (no HTML5 named reference decodes to ASCII letters/digits).
 const HTML_NAMED_ENTITIES: Record<string, string> = {
-  amp: '&',
-  lt: '<',
-  gt: '>',
-  quot: '"',
-  apos: '\'',
+  Tab: '\t',
+  NewLine: '\n',
   nbsp: '\u00A0',
-  tab: '\t',
-  newline: '\n',
-  comma: ',',
-  colon: ':',
-  sol: '/',
-  lowbar: '_',
-  hyphen: '-',
-  dash: '-',
-  period: '.',
-  plus: '+',
+  NonBreakingSpace: '\u00A0',
+  ensp: '\u2002',
+  emsp: '\u2003',
+  emsp13: '\u2004',
+  emsp14: '\u2005',
+  numsp: '\u2007',
+  puncsp: '\u2008',
+  thinsp: '\u2009',
+  ThinSpace: '\u2009',
+  hairsp: '\u200A',
+  VeryThinSpace: '\u200A',
+  MediumSpace: '\u205F',
+  ThickSpace: '\u205F\u200A',
+  excl: '!',
+  quot: '"',
+  QUOT: '"',
   num: '#',
+  dollar: '$',
+  percnt: '%',
+  amp: '&',
+  AMP: '&',
+  apos: '\'',
+  lpar: '(',
+  rpar: ')',
+  ast: '*',
+  midast: '*',
+  plus: '+',
+  comma: ',',
+  period: '.',
+  sol: '/',
+  colon: ':',
+  semi: ';',
+  lt: '<',
+  LT: '<',
+  equals: '=',
+  gt: '>',
+  GT: '>',
+  quest: '?',
+  commat: '@',
+  lsqb: '[',
+  lbrack: '[',
+  bsol: '\\',
+  rsqb: ']',
+  rbrack: ']',
+  Hat: '^',
+  lowbar: '_',
+  UnderBar: '_',
+  grave: '`',
+  DiacriticalGrave: '`',
+  lcub: '{',
+  lbrace: '{',
+  verbar: '|',
+  vert: '|',
+  VerticalLine: '|',
+  rcub: '}',
+  rbrace: '}',
 }
 
-const HTML_ENTITY_RE = /&(?:#x([0-9a-f]+)|#(\d+)|([a-z]+));?/gi
+const HTML_LEGACY_ATTR_ENTITIES = new Set([
+  'amp',
+  'AMP',
+  'lt',
+  'LT',
+  'gt',
+  'GT',
+  'quot',
+  'QUOT',
+  'nbsp',
+])
+
+const HTML_ENTITY_RE = /&(?:#x([0-9a-f]+)|#(\d+)|([a-z0-9]+));?/gi
 
 function decodeHtmlEntities(value: string): string {
   if (!value.includes('&'))
     return value
-  return value.replace(HTML_ENTITY_RE, (full, hex: string | undefined, dec: string | undefined, named: string | undefined) => {
+  return value.replace(HTML_ENTITY_RE, (full, hex: string | undefined, dec: string | undefined, named: string | undefined, offset: number, source: string) => {
     if (hex || dec) {
       const cp = hex
         ? Number.parseInt(hex, 16)
@@ -1151,10 +1207,16 @@ function decodeHtmlEntities(value: string): string {
         return '\uFFFD'
       return String.fromCodePoint(cp)
     }
-    if (named && full.endsWith(';')) {
-      const decoded = HTML_NAMED_ENTITIES[named.toLowerCase()]
-      if (decoded !== undefined)
-        return decoded
+    if (named) {
+      if (full.endsWith(';')) {
+        if (Object.hasOwn(HTML_NAMED_ENTITIES, named))
+          return HTML_NAMED_ENTITIES[named]!
+      }
+      else if (HTML_LEGACY_ATTR_ENTITIES.has(named)) {
+        const next = source[offset + full.length]
+        if (!next || !/[=a-z0-9]/i.test(next))
+          return HTML_NAMED_ENTITIES[named]!
+      }
     }
     return full
   })
@@ -1302,6 +1364,7 @@ const PARAMETERIZED_ROBOTS_DIRECTIVES = new Set([
 ])
 
 const RFC_WEEKDAY_RE = /^(?:mon(?:day)?|tue(?:sday)?|wed(?:nesday)?|thu(?:rsday)?|fri(?:day)?|sat(?:urday)?|sun(?:day)?)$/i
+const RFC_DATE_CONTINUATION_RE = /^\s*\d{1,2}[\s-]+[a-z]{3}[\s-]+\d{2,4}\b/i
 const VALID_ROBOTS_TOKEN_RE = /^[\w-]+$/
 
 interface ParsedRobotsDirective {
@@ -1333,7 +1396,7 @@ function splitRobotsDirectiveTokens(rule: string): string[] {
     let token = parts[i]!
     // RFC 822/1123/850 dates in `unavailable_after` include a comma after the weekday.
     const match = token.match(/(?:^|:)\s*unavailable_after\s*:\s*([a-z]+)\s*$/i)
-    if (match && RFC_WEEKDAY_RE.test(match[1]!) && i + 1 < parts.length)
+    if (match && RFC_WEEKDAY_RE.test(match[1]!) && i + 1 < parts.length && RFC_DATE_CONTINUATION_RE.test(parts[i + 1]!))
       token = `${token},${parts[++i]!}`
     tokens.push(token)
   }
