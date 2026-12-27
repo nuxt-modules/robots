@@ -64,6 +64,14 @@ describe('resolveRobotsHeaderRules', () => {
       .toEqual({ '/': enabledValue, '/_nuxt': 'noindex', '/_nuxt/**': 'noindex' })
   })
 
+  it('drops a crawler-scoped catch-all noindex rule that covers an allowed route', () => {
+    expect(resolve({
+      '/**': { robots: 'googlebot: nofollow, noindex' },
+      '/public': { robots: true },
+    }))
+      .toEqual({ '/public': enabledValue, '/_nuxt': 'noindex', '/_nuxt/**': 'noindex' })
+  })
+
   it('keeps a noindex rule that does not cover an allowed route', () => {
     expect(resolve({
       '/admin/**': { robots: false },

@@ -7,5 +7,6 @@ export default defineNuxtConfig({
   routeRules: {
     '/locked': { robots: false },
     '/preserve-directives': { robots: 'index, nofollow, noimageindex' },
+    '/override-header-noindex': { robots: 'index, nofollow' },
   },
 })

@@ -32,6 +32,13 @@ describe('header and meta robots reconciliation', () => {
     expect(await response.text()).toContain('<meta name="robots" content="noindex">')
   })
 
+  it('preserves configured route directives when a page sets an indexable header and noindex meta', async () => {
+    const response = await fetch('/override-header-noindex')
+    expect(response.status).toBe(200)
+    expect(response.headers.get('x-robots-tag')).toBe('noindex, noarchive, nofollow')
+    expect(await response.text()).toContain('<meta name="robots" content="noindex">')
+  })
+
   it('updates X-Robots-Tag when useHead sets none', async () => {
     const response = await fetch('/head-none')
     expect(response.status).toBe(200)

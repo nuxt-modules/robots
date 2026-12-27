@@ -18,7 +18,8 @@ describe('isNoIndexRule', () => {
     ['unavailable_after: Wed, 25 Jun 2031 15:00:00 GMT, noindex', true],
     ['unavailable_after: Wednesday, 25-Jun-31 15:00:00 GMT, none', true],
     ['unavailable_after: Wed, noindex', true],
-    ['googlebot: unavailable_after: Wed, 25 Jun 2031 15:00:00 GMT, noindex', false],
+    ['googlebot: unavailable_after: Wed, 25 Jun 2031 15:00:00 GMT, noindex', true],
+    ['googlebot: nofollow, noindex', true],
     ['no\u200Bindex', false],
     ['noindex\u200B', false],
   ])('classifies %j as %s', (rule, expected) => {
@@ -131,6 +132,24 @@ describe('reconcileRobotsHeaderWithMeta', () => {
       'noindex, max-snippet:0, max-image-preview:standard, max-video-preview:5',
     ],
     [
+      'index, max-snippet:0, max-image-preview:standard, max-video-preview:5',
+      '<meta name="robots" content="noindex, max-snippet:bogus, max-image-preview:bogus, max-video-preview:bogus">',
+      'noindex',
+      'noindex, max-snippet:0, max-image-preview:standard, max-video-preview:5',
+    ],
+    [
+      'index, unavailable_after: 2031-06-25',
+      '<meta name="robots" content="noindex, unavailable_after: bogus">',
+      'noindex',
+      'noindex, unavailable_after: 2031-06-25',
+    ],
+    [
+      'googlebot: nofollow, noindex',
+      '<meta name="robots" content="noindex">',
+      'noindex',
+      'noindex, googlebot: nofollow, noindex',
+    ],
+    [
       'index, follow',
       '<meta name="robots" content="noindex"><meta name="robots" content="none">',
       'none',
@@ -141,6 +160,24 @@ describe('reconcileRobotsHeaderWithMeta', () => {
       '<template><svg><title /></svg></template><meta name=robots content=noindex>',
       'noindex',
       'noindex, follow',
+    ],
+    [
+      'index, follow',
+      '<template><svg><![CDATA[<script>]]></svg></template><meta name=robots content=noindex>',
+      'noindex',
+      'noindex, follow',
+    ],
+    [
+      ['index, noarchive', 'index, nofollow'],
+      '<meta name="robots" content="noindex">',
+      'noindex',
+      'noindex, noarchive, nofollow',
+    ],
+    [
+      ['index, follow', 'index, nofollow'],
+      '<meta name="robots" content="noindex">',
+      'noindex',
+      'noindex, nofollow',
     ],
     [
       'index, follow',

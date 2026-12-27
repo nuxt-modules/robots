@@ -1,4 +1,4 @@
-import { createPatternMap, isNoIndexRule, normalizeRobotsHeaderValue, reconcileRobotsHeaderWithMeta } from '@nuxtjs/robots/util'
+import { createPatternMap, isUnscopedNoIndexRule, normalizeRobotsHeaderValue, reconcileRobotsHeaderWithMeta } from '@nuxtjs/robots/util'
 import { getRouteRules } from 'nuxt/server'
 // @ts-expect-error Virtual server template registered by the module.
 import { ROBOTS_SSR_DEFAULT } from '#nuxt-robots/ssr-default.mjs'
@@ -103,7 +103,7 @@ export default defineNitroPlugin(async (nitroApp) => {
     const observedHeaders = getEventRobotsHeaders(event)
     const hasObservedHeader = observedHeaders.length > 0
     const keepConfiguredNoIndex = Boolean(
-      contextRule && isNoIndexRule(contextRule) && hasObservedHeader && !isNoIndexRule(observedHeaders),
+      contextRule && isUnscopedNoIndexRule(contextRule) && hasObservedHeader && !isUnscopedNoIndexRule(observedHeaders),
     )
 
     let headerRule: string | readonly string[] | undefined
@@ -112,13 +112,19 @@ export default defineNitroPlugin(async (nitroApp) => {
       setEventRobotsHeader(event, contextRule!)
     }
     else if (hasObservedHeader) {
-      headerRule = observedHeaders
       const observedRule = observedHeaders.join(', ')
+      const observedIsNoIndex = isUnscopedNoIndexRule(observedHeaders)
+      headerRule = (!observedIsNoIndex && contextRule && observedRule !== contextRule)
+        ? [
+            ...observedHeaders,
+            contextRule,
+          ]
+        : observedHeaders
       if (observedRule !== contextRule) {
         event.context.robots = {
           ...event.context.robots,
           rule: observedRule,
-          indexable: !isNoIndexRule(observedHeaders),
+          indexable: !observedIsNoIndex,
         }
       }
     }

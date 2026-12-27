@@ -1056,9 +1056,16 @@ export function robotsDirectivesFromObject(obj: Record<string, any>): string[] {
 }
 
 /**
- * Whether a robots rule (or array of `X-Robots-Tag` header field values) stops all search engines from indexing.
+ * Whether a robots rule (or array of `X-Robots-Tag` header field values) stops a search engine from indexing.
  */
 export function isNoIndexRule(rule: string | readonly string[]): boolean {
+  return parseRobotsHeaderFields(rule).some(d => d.name === 'noindex' || d.name === 'none')
+}
+
+/**
+ * Whether a robots rule (or array of `X-Robots-Tag` header field values) stops all search engines from indexing.
+ */
+export function isUnscopedNoIndexRule(rule: string | readonly string[]): boolean {
   return parseRobotsHeaderFields(rule).some(d => !d.crawler && (d.name === 'noindex' || d.name === 'none'))
 }
 
@@ -1323,6 +1330,13 @@ export function extractRobotsMetaContents(html: string): string[] {
         : end + 3
       continue
     }
+    if (foreignDepth > 0 && html.startsWith('<![CDATA[', lt)) {
+      const end = html.indexOf(']]>', lt + 9)
+      i = end === -1
+        ? len
+        : end + 3
+      continue
+    }
     let pos = lt + 1
     if (pos >= len)
       break
@@ -1535,11 +1549,32 @@ function parseRobotsHeaderFields(rule: string | readonly string[]): ParsedRobots
   return directives
 }
 
+const STRICT_INTEGER_RE = /^-?\d+$/
+
 function directiveParameterValue(body: string): string | undefined {
   const colon = body.indexOf(':')
   return colon === -1
     ? undefined
     : body.slice(colon + 1).trim()
+}
+
+function isValidParameterizedDirective(directive: ParsedRobotsDirective): boolean {
+  if (!PARAMETERIZED_ROBOTS_DIRECTIVES.has(directive.name))
+    return true
+  const val = directiveParameterValue(directive.body)
+  if (!val)
+    return false
+  if (directive.name === 'max-snippet' || directive.name === 'max-video-preview') {
+    if (!STRICT_INTEGER_RE.test(val))
+      return false
+    const num = Number(val)
+    return Number.isSafeInteger(num) && num >= -1
+  }
+  if (directive.name === 'max-image-preview')
+    return Object.hasOwn(IMAGE_PREVIEW_STRICTNESS, val.toLowerCase())
+  if (directive.name === 'unavailable_after')
+    return !Number.isNaN(Date.parse(val))
+  return true
 }
 
 function isStricterParameterizedDirective(incoming: ParsedRobotsDirective, existing: ParsedRobotsDirective): boolean {
@@ -1587,7 +1622,7 @@ function combineMetaDirectives(metaContents: readonly string[]): ParsedRobotsDir
   const combined: ParsedRobotsDirective[] = []
   const indexByKey = new Map<string, number>()
   for (const directive of allMeta) {
-    if (!VALID_ROBOTS_TOKEN_RE.test(directive.name))
+    if (!VALID_ROBOTS_TOKEN_RE.test(directive.name) || !isValidParameterizedDirective(directive))
       continue
     if (!directive.crawler) {
       if (dropUnscopedNames.has(directive.name))
@@ -1618,17 +1653,27 @@ function combineMetaDirectives(metaContents: readonly string[]): ParsedRobotsDir
 }
 
 function mergeNoIndexDirectives(headerRule: string | readonly string[], metaDirectives: readonly ParsedRobotsDirective[]): string {
-  const metaUnscopedNames = new Set(metaDirectives.filter(d => !d.crawler).map(d => d.name))
+  const headerDirectives = parseRobotsHeaderFields(headerRule)
+  const unscopedNames = new Set([
+    ...metaDirectives.filter(d => !d.crawler).map(d => d.name),
+    ...headerDirectives.filter(d => !d.crawler).map(d => d.name),
+  ])
   const dropUnscopedNames = new Set(['index', 'all'])
-  if (metaUnscopedNames.has('none') || metaUnscopedNames.has('nofollow'))
+  if (unscopedNames.has('none') || unscopedNames.has('nofollow'))
     dropUnscopedNames.add('follow')
 
   const unscoped: ParsedRobotsDirective[] = []
   const scoped: ParsedRobotsDirective[] = []
   const indexByKey = new Map<string, { list: ParsedRobotsDirective[], index: number }>()
   const pushDirective = (directive: ParsedRobotsDirective) => {
-    if (!VALID_ROBOTS_TOKEN_RE.test(directive.name))
+    if (!VALID_ROBOTS_TOKEN_RE.test(directive.name) || !isValidParameterizedDirective(directive))
       return
+    if (!directive.crawler) {
+      if (dropUnscopedNames.has(directive.name))
+        return
+      if (unscopedNames.has('none') && (directive.name === 'noindex' || directive.name === 'nofollow'))
+        return
+    }
     const existing = indexByKey.get(directive.key)
     if (existing) {
       if (isStricterParameterizedDirective(directive, existing.list[existing.index]!))
@@ -1645,15 +1690,8 @@ function mergeNoIndexDirectives(headerRule: string | readonly string[], metaDire
   for (const directive of metaDirectives)
     pushDirective(directive)
 
-  for (const directive of parseRobotsHeaderFields(headerRule)) {
-    if (!directive.crawler) {
-      if (dropUnscopedNames.has(directive.name))
-        continue
-      if (metaUnscopedNames.has('none') && (directive.name === 'noindex' || directive.name === 'nofollow'))
-        continue
-    }
+  for (const directive of headerDirectives)
     pushDirective(directive)
-  }
 
   return formatSerializedDirectives([
     ...unscoped,
@@ -1688,8 +1726,8 @@ export function reconcileRobotsHeaderWithMeta(
   const headerRuleDisplay = typeof headerRule === 'string'
     ? headerRule
     : headerRule.join(', ')
-  const headerIsNoIndex = isNoIndexRule(headerRule)
-  const hasNoIndexMeta = metaContents.some(isNoIndexRule)
+  const headerIsNoIndex = isUnscopedNoIndexRule(headerRule)
+  const hasNoIndexMeta = metaContents.some(isUnscopedNoIndexRule)
   if (!headerIsNoIndex && hasNoIndexMeta) {
     const combinedMeta = combineMetaDirectives(metaContents)
     return {
