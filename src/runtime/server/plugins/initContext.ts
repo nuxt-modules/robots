@@ -22,20 +22,26 @@ function getEventStatus(event: any): number {
   return event?.res?.status ?? event?.node?.res?.statusCode ?? 200
 }
 
-function getEventRobotsHeader(event: any): string | undefined {
+function getEventRobotsHeaders(event: any): string[] {
+  if (event?.node?.res && typeof event.node.res.getHeader === 'function') {
+    const value = event.node.res.getHeader('x-robots-tag')
+    if (Array.isArray(value)) {
+      const fields = value.map(String).filter(Boolean)
+      if (fields.length)
+        return fields
+    }
+  }
   if (event?.res?.headers && typeof event.res.headers.get === 'function') {
     const value = event.res.headers.get('x-robots-tag')
     if (value)
-      return value
+      return [value]
   }
   if (event?.node?.res && typeof event.node.res.getHeader === 'function') {
     const value = event.node.res.getHeader('x-robots-tag')
-    if (Array.isArray(value))
-      return value.join(', ')
     if (typeof value === 'string' && value)
-      return value
+      return [value]
   }
-  return undefined
+  return []
 }
 
 function setEventRobotsHeader(event: any, value: string) {
@@ -94,23 +100,25 @@ export default defineNitroPlugin(async (nitroApp) => {
     }
 
     const contextRule = event.context.robots?.rule
-    const observedHeader = getEventRobotsHeader(event)
+    const observedHeaders = getEventRobotsHeaders(event)
+    const hasObservedHeader = observedHeaders.length > 0
     const keepConfiguredNoIndex = Boolean(
-      contextRule && isNoIndexRule(contextRule) && observedHeader && !isNoIndexRule(observedHeader),
+      contextRule && isNoIndexRule(contextRule) && hasObservedHeader && !isNoIndexRule(observedHeaders),
     )
 
-    let headerRule: string | undefined
+    let headerRule: string | readonly string[] | undefined
     if (keepConfiguredNoIndex) {
       headerRule = contextRule
       setEventRobotsHeader(event, contextRule!)
     }
-    else if (observedHeader) {
-      headerRule = observedHeader
-      if (observedHeader !== contextRule) {
+    else if (hasObservedHeader) {
+      headerRule = observedHeaders
+      const observedRule = observedHeaders.join(', ')
+      if (observedRule !== contextRule) {
         event.context.robots = {
           ...event.context.robots,
-          rule: observedHeader,
-          indexable: !isNoIndexRule(observedHeader),
+          rule: observedRule,
+          indexable: !isNoIndexRule(observedHeaders),
         }
       }
     }

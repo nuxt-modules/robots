@@ -1056,10 +1056,10 @@ export function robotsDirectivesFromObject(obj: Record<string, any>): string[] {
 }
 
 /**
- * Whether a robots rule, such as `noindex, nofollow`, stops all search engines from indexing.
+ * Whether a robots rule (or array of `X-Robots-Tag` header field values) stops all search engines from indexing.
  */
-export function isNoIndexRule(rule: string): boolean {
-  return parseScopedRobotsDirectives(rule).some(d => !d.crawler && (d.name === 'noindex' || d.name === 'none'))
+export function isNoIndexRule(rule: string | readonly string[]): boolean {
+  return parseRobotsHeaderFields(rule).some(d => !d.crawler && (d.name === 'noindex' || d.name === 'none'))
 }
 
 const SKIP_RAW_HTML_ELEMENTS = new Set([
@@ -1268,14 +1268,17 @@ function parseHtmlAttributes(raw: string): Record<string, string> {
   return attrs
 }
 
-function findHtmlTagEnd(html: string, start: number): number {
+function findHtmlTagEnd(html: string, start: number): { gt: number, selfClosing: boolean } {
   const len = html.length
   let i = start
   while (i < len) {
-    while (i < len && (html[i] === '/' || HTML_ASCII_WHITESPACE_RE.test(html[i]!)))
+    let sawSlash = false
+    while (i < len && (html[i] === '/' || HTML_ASCII_WHITESPACE_RE.test(html[i]!))) {
+      sawSlash = html[i] === '/'
       i++
+    }
     if (i >= len || html[i] === '>')
-      return i
+      return { gt: i, selfClosing: sawSlash }
     while (i < len && html[i] !== '=' && html[i] !== '/' && html[i] !== '>' && !HTML_ASCII_WHITESPACE_RE.test(html[i]!))
       i++
     while (i < len && HTML_ASCII_WHITESPACE_RE.test(html[i]!))
@@ -1298,14 +1301,17 @@ function findHtmlTagEnd(html: string, start: number): number {
       }
     }
   }
-  return len
+  return { gt: len, selfClosing: false }
 }
+
+const FOREIGN_HTML_CONTAINERS = new Set(['svg', 'math'])
 
 export function extractRobotsMetaContents(html: string): string[] {
   const results: string[] = []
   const len = html.length
   let i = 0
   let templateDepth = 0
+  let foreignDepth = 0
   while (i < len) {
     const lt = html.indexOf('<', i)
     if (lt === -1)
@@ -1331,13 +1337,21 @@ export function extractRobotsMetaContents(html: string): string[] {
       i = lt + 1
       continue
     }
-    const gt = findHtmlTagEnd(html, pos)
+    const { gt, selfClosing } = findHtmlTagEnd(html, pos)
     if (gt >= len)
       break
     const nextPos = gt + 1
-    // HTML elements (`template`, `script`, `style`, `title`, `textarea`, `noscript`) are never
-    // self-closing in HTML documents; a trailing `/` may also belong to an unquoted attribute value.
-    if (tagName === 'template') {
+    if (FOREIGN_HTML_CONTAINERS.has(tagName)) {
+      if (isClosing)
+        foreignDepth = Math.max(0, foreignDepth - 1)
+      else if (!selfClosing)
+        foreignDepth++
+      i = nextPos
+      continue
+    }
+    // Foreign SVG/MathML elements honor self-closing `/>`; HTML elements never do.
+    const isForeignSelfClosing = foreignDepth > 0 && selfClosing
+    if (tagName === 'template' && foreignDepth === 0) {
       if (isClosing)
         templateDepth = Math.max(0, templateDepth - 1)
       else
@@ -1345,11 +1359,11 @@ export function extractRobotsMetaContents(html: string): string[] {
       i = nextPos
       continue
     }
-    if (!isClosing && tagName === 'script') {
+    if (!isClosing && !isForeignSelfClosing && tagName === 'script') {
       i = skipScriptContent(html, nextPos)
       continue
     }
-    if (!isClosing && SKIP_RAW_HTML_ELEMENTS.has(tagName)) {
+    if (!isClosing && !isForeignSelfClosing && SKIP_RAW_HTML_ELEMENTS.has(tagName)) {
       const closeRe = new RegExp(`</${tagName}(?:[\\t\\n\\f\\r />]|$)`, 'i')
       const closeMatch = closeRe.exec(html.slice(nextPos))
       if (!closeMatch) {
@@ -1363,7 +1377,7 @@ export function extractRobotsMetaContents(html: string): string[] {
       }
       continue
     }
-    if (!isClosing && templateDepth === 0 && tagName === 'meta') {
+    if (!isClosing && templateDepth === 0 && foreignDepth === 0 && tagName === 'meta') {
       const attrs = parseHtmlAttributes(html.slice(pos, gt))
       if (attrs.name?.trim().toLowerCase() === 'robots' && attrs.content) {
         const content = attrs.content.trim()
@@ -1506,8 +1520,104 @@ function formatSerializedDirectives(directives: ParsedRobotsDirective[]): string
   return output.join(', ')
 }
 
-function mergeNoIndexDirectives(headerRule: string, metaRule: string): string {
-  const metaDirectives = parseScopedRobotsDirectives(metaRule)
+const IMAGE_PREVIEW_STRICTNESS: Record<string, number> = {
+  none: 0,
+  standard: 1,
+  large: 2,
+}
+
+function parseRobotsHeaderFields(rule: string | readonly string[]): ParsedRobotsDirective[] {
+  if (typeof rule === 'string')
+    return parseScopedRobotsDirectives(rule)
+  const directives: ParsedRobotsDirective[] = []
+  for (const field of rule)
+    directives.push(...parseScopedRobotsDirectives(field))
+  return directives
+}
+
+function directiveParameterValue(body: string): string | undefined {
+  const colon = body.indexOf(':')
+  return colon === -1
+    ? undefined
+    : body.slice(colon + 1).trim()
+}
+
+function isStricterParameterizedDirective(incoming: ParsedRobotsDirective, existing: ParsedRobotsDirective): boolean {
+  const incomingVal = directiveParameterValue(incoming.body)
+  const existingVal = directiveParameterValue(existing.body)
+  if (incomingVal === undefined || existingVal === undefined)
+    return false
+  if (incoming.name === 'max-snippet' || incoming.name === 'max-video-preview') {
+    const incomingNum = Number(incomingVal)
+    const existingNum = Number(existingVal)
+    if (!Number.isFinite(incomingNum) || !Number.isFinite(existingNum))
+      return false
+    const incomingRank = incomingNum < 0
+      ? Number.POSITIVE_INFINITY
+      : incomingNum
+    const existingRank = existingNum < 0
+      ? Number.POSITIVE_INFINITY
+      : existingNum
+    return incomingRank < existingRank
+  }
+  if (incoming.name === 'max-image-preview') {
+    const incomingRank = IMAGE_PREVIEW_STRICTNESS[incomingVal.toLowerCase()]
+    const existingRank = IMAGE_PREVIEW_STRICTNESS[existingVal.toLowerCase()]
+    return incomingRank !== undefined && existingRank !== undefined && incomingRank < existingRank
+  }
+  if (incoming.name === 'unavailable_after') {
+    const incomingTime = Date.parse(incomingVal)
+    const existingTime = Date.parse(existingVal)
+    return !Number.isNaN(incomingTime) && !Number.isNaN(existingTime) && incomingTime < existingTime
+  }
+  return false
+}
+
+function combineMetaDirectives(metaContents: readonly string[]): ParsedRobotsDirective[] {
+  const allMeta = parseRobotsHeaderFields(metaContents)
+  const unscopedNames = new Set(allMeta.filter(d => !d.crawler).map(d => d.name))
+  const dropUnscopedNames = new Set<string>()
+  if (unscopedNames.has('none') || unscopedNames.has('noindex')) {
+    dropUnscopedNames.add('index')
+    dropUnscopedNames.add('all')
+  }
+  if (unscopedNames.has('none') || unscopedNames.has('nofollow'))
+    dropUnscopedNames.add('follow')
+
+  const combined: ParsedRobotsDirective[] = []
+  const indexByKey = new Map<string, number>()
+  for (const directive of allMeta) {
+    if (!VALID_ROBOTS_TOKEN_RE.test(directive.name))
+      continue
+    if (!directive.crawler) {
+      if (dropUnscopedNames.has(directive.name))
+        continue
+      if (unscopedNames.has('none') && (directive.name === 'noindex' || directive.name === 'nofollow'))
+        continue
+    }
+    const existingIndex = indexByKey.get(directive.key)
+    if (existingIndex !== undefined) {
+      if (isStricterParameterizedDirective(directive, combined[existingIndex]!))
+        combined[existingIndex] = directive
+      continue
+    }
+    indexByKey.set(directive.key, combined.length)
+    combined.push(directive)
+  }
+  // Place unscoped indexing directives (`noindex` / `none`) first for canonical header formatting.
+  combined.sort((a, b) => {
+    const aPrimary = !a.crawler && (a.name === 'noindex' || a.name === 'none')
+      ? 0
+      : 1
+    const bPrimary = !b.crawler && (b.name === 'noindex' || b.name === 'none')
+      ? 0
+      : 1
+    return aPrimary - bPrimary
+  })
+  return combined
+}
+
+function mergeNoIndexDirectives(headerRule: string | readonly string[], metaDirectives: readonly ParsedRobotsDirective[]): string {
   const metaUnscopedNames = new Set(metaDirectives.filter(d => !d.crawler).map(d => d.name))
   const dropUnscopedNames = new Set(['index', 'all'])
   if (metaUnscopedNames.has('none') || metaUnscopedNames.has('nofollow'))
@@ -1515,21 +1625,27 @@ function mergeNoIndexDirectives(headerRule: string, metaRule: string): string {
 
   const unscoped: ParsedRobotsDirective[] = []
   const scoped: ParsedRobotsDirective[] = []
-  const seen = new Set<string>()
+  const indexByKey = new Map<string, { list: ParsedRobotsDirective[], index: number }>()
   const pushDirective = (directive: ParsedRobotsDirective) => {
-    if (!VALID_ROBOTS_TOKEN_RE.test(directive.name) || seen.has(directive.key))
+    if (!VALID_ROBOTS_TOKEN_RE.test(directive.name))
       return
-    seen.add(directive.key)
-    if (directive.crawler)
-      scoped.push(directive)
-    else
-      unscoped.push(directive)
+    const existing = indexByKey.get(directive.key)
+    if (existing) {
+      if (isStricterParameterizedDirective(directive, existing.list[existing.index]!))
+        existing.list[existing.index] = directive
+      return
+    }
+    const list = directive.crawler
+      ? scoped
+      : unscoped
+    indexByKey.set(directive.key, { list, index: list.length })
+    list.push(directive)
   }
 
   for (const directive of metaDirectives)
     pushDirective(directive)
 
-  for (const directive of parseScopedRobotsDirectives(headerRule)) {
+  for (const directive of parseRobotsHeaderFields(headerRule)) {
     if (!directive.crawler) {
       if (dropUnscopedNames.has(directive.name))
         continue
@@ -1555,12 +1671,12 @@ export type RobotsHeaderMetaReconciliation
     | { _tag: 'KeepNoIndexHeader', headerRule: string, metaRule: string }
 
 /**
- * Compare an `X-Robots-Tag` header rule against `<meta name="robots">` directives (either parsed
- * from rendered HTML or supplied directly from resolved head tags).
+ * Compare an `X-Robots-Tag` header rule (or array of header field values) against `<meta name="robots">`
+ * directives (either parsed from rendered HTML or supplied directly from resolved head tags).
  * The stricter `noindex` or `none` directive always wins while preserving orthogonal header directives.
  */
 export function reconcileRobotsHeaderWithMeta(
-  headerRule: string,
+  headerRule: string | readonly string[],
   htmlOrMetaContents: string | readonly string[],
 ): RobotsHeaderMetaReconciliation {
   const metaContents = typeof htmlOrMetaContents === 'string'
@@ -1569,23 +1685,26 @@ export function reconcileRobotsHeaderWithMeta(
   if (!metaContents.length)
     return { _tag: 'Aligned' }
 
+  const headerRuleDisplay = typeof headerRule === 'string'
+    ? headerRule
+    : headerRule.join(', ')
   const headerIsNoIndex = isNoIndexRule(headerRule)
-  const noIndexMeta = metaContents.find(isNoIndexRule)
-  if (!headerIsNoIndex && noIndexMeta) {
-    const normalizedMeta = formatSerializedDirectives(parseScopedRobotsDirectives(noIndexMeta))
+  const hasNoIndexMeta = metaContents.some(isNoIndexRule)
+  if (!headerIsNoIndex && hasNoIndexMeta) {
+    const combinedMeta = combineMetaDirectives(metaContents)
     return {
       _tag: 'TightenHeader',
-      headerRule,
-      metaRule: normalizedMeta,
-      nextHeaderRule: mergeNoIndexDirectives(headerRule, noIndexMeta),
+      headerRule: headerRuleDisplay,
+      metaRule: formatSerializedDirectives(combinedMeta),
+      nextHeaderRule: mergeNoIndexDirectives(headerRule, combinedMeta),
     }
   }
-  if (headerIsNoIndex && !noIndexMeta) {
+  if (headerIsNoIndex && !hasNoIndexMeta) {
     const indexMeta = metaContents.find(isExplicitIndexRule)
     if (indexMeta) {
       return {
         _tag: 'KeepNoIndexHeader',
-        headerRule,
+        headerRule: headerRuleDisplay,
         metaRule: formatSerializedDirectives(parseScopedRobotsDirectives(indexMeta)),
       }
     }

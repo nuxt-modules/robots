@@ -79,7 +79,7 @@ describe('reconcileRobotsHeaderWithMeta', () => {
     [
       'index, follow',
       '<meta name="robots" content="index, follow"><meta name="robots" content="noindex">',
-      'noindex',
+      'noindex, follow',
       'noindex, follow',
     ],
     [
@@ -115,6 +115,30 @@ describe('reconcileRobotsHeaderWithMeta', () => {
     [
       'index, follow',
       '<meta name="robots" content="noindex, no\u200Bfollow">',
+      'noindex',
+      'noindex, follow',
+    ],
+    [
+      ['googlebot: nofollow', 'noimageindex'],
+      '<meta name="robots" content="noindex">',
+      'noindex',
+      'noindex, noimageindex, googlebot: nofollow',
+    ],
+    [
+      'index, max-snippet:0, max-image-preview:standard, max-video-preview:5',
+      '<meta name="robots" content="noindex, max-snippet:-1, max-image-preview:large, max-video-preview:-1">',
+      'noindex, max-snippet:-1, max-image-preview:large, max-video-preview:-1',
+      'noindex, max-snippet:0, max-image-preview:standard, max-video-preview:5',
+    ],
+    [
+      'index, follow',
+      '<meta name="robots" content="noindex"><meta name="robots" content="none">',
+      'none',
+      'none',
+    ],
+    [
+      'index, follow',
+      '<template><svg><title /></svg></template><meta name=robots content=noindex>',
       'noindex',
       'noindex, follow',
     ],
@@ -158,7 +182,9 @@ describe('reconcileRobotsHeaderWithMeta', () => {
     const result = reconcileRobotsHeaderWithMeta(headerRule, headHtml)
     expect(result).toEqual({
       _tag: 'TightenHeader',
-      headerRule,
+      headerRule: Array.isArray(headerRule)
+        ? headerRule.join(', ')
+        : headerRule,
       metaRule: expectedMetaRule,
       nextHeaderRule: expectedNextHeader,
     })
