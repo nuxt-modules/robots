@@ -64,6 +64,11 @@ try {
   assert.equal(metaNoindex.status, 200)
   assert.equal(metaNoindex.headers.get('x-robots-tag'), 'noindex, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1')
   assert.match(await metaNoindex.text(), /<meta name="robots" content="noindex"/)
+  // Explicit matching header + meta on an SSR page is preserved on Nitro 3.
+  const headerAndMeta = await fetch(`${origin}/?meta=header-and-meta-noindex`)
+  assert.equal(headerAndMeta.status, 200)
+  assert.equal(headerAndMeta.headers.get('x-robots-tag'), 'noindex')
+  assert.match(await headerAndMeta.text(), /<meta name="robots" content="noindex"/)
   // Runtime 4xx/5xx responses emit robotsDisabledValue on Nitro 3.
   const status404 = await fetch(`${origin}/?meta=status404`)
   assert.equal(status404.status, 404)

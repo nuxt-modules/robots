@@ -1,11 +1,15 @@
 <script setup lang="ts">
 import { useBotDetection, useRobotsRule } from '#robots/app'
 import { useBotDetection as useDeepBotDetection } from '#robots/app/composables/useBotDetection'
-import { setResponseStatus, useRequestURL, useSeoMeta } from 'nuxt/app'
+import { setResponseStatus, useRequestURL, useResponseHeader, useSeoMeta } from 'nuxt/app'
 
 const mode = useRequestURL().searchParams.get('meta')
 let rule: ReturnType<typeof useRobotsRule> | undefined
 if (mode === 'noindex') {
+  useSeoMeta({ robots: 'noindex' })
+}
+else if (mode === 'header-and-meta-noindex') {
+  useResponseHeader('X-Robots-Tag').value = 'noindex'
   useSeoMeta({ robots: 'noindex' })
 }
 else if (mode === 'status404') {

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { isNoIndexRule, reconcileRobotsHeaderWithMeta } from '../../src/util'
+import { isNoIndexRule, normalizeRobotsHeaderValue, reconcileRobotsHeaderWithMeta } from '../../src/util'
 
 const ENABLED_RULE = 'index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1'
 const DISABLED_RULE = 'noindex, nofollow'
@@ -82,6 +82,12 @@ describe('reconcileRobotsHeaderWithMeta', () => {
       'noindex, nofollow',
       'noindex, nofollow',
     ],
+    [
+      'googlebot: nofollow, googlebot: noimageindex',
+      '<meta name="robots" content="noindex">',
+      'noindex',
+      'noindex, googlebot: nofollow, googlebot: noimageindex',
+    ],
   ])('tightens %j with %s', (headerRule, headHtml, expectedMetaRule, expectedNextHeader) => {
     const result = reconcileRobotsHeaderWithMeta(headerRule, headHtml)
     expect(result).toEqual({
@@ -118,11 +124,13 @@ describe('reconcileRobotsHeaderWithMeta', () => {
     [ENABLED_RULE, '<meta name="description" content="noindex">'],
     [ENABLED_RULE, '<!-- <meta name="robots" content="noindex"> -->'],
     [ENABLED_RULE, '<script>const tag = \'<meta name="robots" content="noindex">\'</script>'],
+    [ENABLED_RULE, '<script><!-- <script></script><meta name="robots" content="noindex"> --></script>'],
     [ENABLED_RULE, '<script type="application/ld+json">{"example":"<meta name=\\"robots\\" content=\\"noindex\\">"}</script>'],
     [ENABLED_RULE, '<style>/* <meta name="robots" content="noindex"> */</style>'],
     [ENABLED_RULE, '<title><meta name="robots" content="noindex"></title>'],
     [ENABLED_RULE, '<noscript><meta name="robots" content="noindex"></noscript>'],
     [ENABLED_RULE, '<template><meta name="robots" content="noindex"></template>'],
+    [ENABLED_RULE, '<template><template></template><meta name="robots" content="noindex"></template>'],
     [ENABLED_RULE, '<link rel="canonical" data-example=\'<meta name="robots" content="noindex">\'>'],
     [ENABLED_RULE, ''],
     [DISABLED_RULE, '<meta name="robots" content="noindex, nofollow">'],
@@ -133,5 +141,18 @@ describe('reconcileRobotsHeaderWithMeta', () => {
     expect(reconcileRobotsHeaderWithMeta(headerRule, headHtml)).toEqual({
       _tag: 'Aligned',
     })
+  })
+
+  it('accepts pre-resolved meta directive arrays directly', () => {
+    expect(reconcileRobotsHeaderWithMeta('index, follow', ['noindex'])).toEqual({
+      _tag: 'TightenHeader',
+      headerRule: 'index, follow',
+      metaRule: 'noindex',
+      nextHeaderRule: 'noindex, follow',
+    })
+  })
+
+  it('normalizes Unicode whitespace for HTTP header safety', () => {
+    expect(normalizeRobotsHeaderValue('noindex,\u202Fnofollow')).toBe('noindex, nofollow')
   })
 })

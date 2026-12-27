@@ -1,4 +1,4 @@
-import { createPatternMap, reconcileRobotsHeaderWithMeta } from '@nuxtjs/robots/util'
+import { createPatternMap, extractRobotsMetaContents, isNoIndexRule, normalizeRobotsHeaderValue, reconcileRobotsHeaderWithMeta } from '@nuxtjs/robots/util'
 import { getRouteRules } from 'nuxt/server'
 // @ts-expect-error Virtual server template registered by the module.
 import { ROBOTS_SSR_DEFAULT } from '#nuxt-robots/ssr-default.mjs'
@@ -39,10 +39,13 @@ function getEventRobotsHeader(event: any): string | undefined {
 }
 
 function setEventRobotsHeader(event: any, value: string) {
+  const headerValue = normalizeRobotsHeaderValue(value)
+  if (!headerValue)
+    return
   if (event?.res?.headers && typeof event.res.headers.set === 'function')
-    event.res.headers.set('X-Robots-Tag', value)
+    event.res.headers.set('X-Robots-Tag', headerValue)
   if (event?.node?.res && !event.node.res.headersSent)
-    event.node.res.setHeader('X-Robots-Tag', value)
+    event.node.res.setHeader('X-Robots-Tag', headerValue)
 }
 
 // we need to init our state using a nitro plugin so the user doesn't throttle the resolve context hook
@@ -90,11 +93,33 @@ export default defineNitroPlugin(async (nitroApp) => {
       setEventRobotsHeader(event, disabledValue)
     }
 
-    const headerRule = getEventRobotsHeader(event) || event.context.robots?.rule
+    const observedHeader = getEventRobotsHeader(event)
+    if (observedHeader && event.context.robots && observedHeader !== event.context.robots.rule) {
+      event.context.robots = {
+        ...event.context.robots,
+        rule: observedHeader,
+        indexable: !isNoIndexRule(observedHeader),
+      }
+    }
+
+    const headerRule = observedHeader || event.context.robots?.rule
     if (!headerRule)
       return
 
-    const reconciliation = reconcileRobotsHeaderWithMeta(headerRule, ctx.head.join(''))
+    // Prefer structured Unhead tags when available; scan only additional raw head chunks or when metaTag is disabled.
+    const resolvedMeta = event.context._robotsResolvedMeta as string[] | undefined
+    const extraMeta = resolvedMeta && ctx.head.length > 1
+      ? extractRobotsMetaContents(ctx.head.slice(1).join(''))
+      : []
+    const reconciliation = reconcileRobotsHeaderWithMeta(
+      headerRule,
+      resolvedMeta
+        ? [
+            ...resolvedMeta,
+            ...extraMeta,
+          ]
+        : ctx.head.join(''),
+    )
     const path = event.path || (event as { url?: URL }).url?.pathname || '/'
     if (reconciliation._tag === 'TightenHeader') {
       event.context.robots = {

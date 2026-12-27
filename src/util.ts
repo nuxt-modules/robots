@@ -1067,8 +1067,53 @@ const SKIP_RAW_HTML_ELEMENTS = new Set([
   'style',
   'title',
   'noscript',
-  'template',
 ])
+
+function isTagNameBoundary(ch: string | undefined): boolean {
+  return ch === undefined || /[\s/>]/.test(ch)
+}
+
+/**
+ * Advance past the end of a `<script>` element following HTML5 script data,
+ * escaped (`<!--`), and double-escaped (`<!-- ... <script> ... </script> ... -->`) states.
+ */
+function skipScriptContent(html: string, start: number): number {
+  const len = html.length
+  let i = start
+  let escaped = false
+  let doubleEscaped = false
+  while (i < len) {
+    if (!escaped && html.startsWith('<!--', i)) {
+      escaped = true
+      i += 4
+      continue
+    }
+    if (escaped && html.startsWith('-->', i)) {
+      escaped = false
+      doubleEscaped = false
+      i += 3
+      continue
+    }
+    if (escaped && !doubleEscaped && html.slice(i, i + 7).toLowerCase() === '<script' && isTagNameBoundary(html[i + 7])) {
+      doubleEscaped = true
+      i += 7
+      continue
+    }
+    if (html.slice(i, i + 8).toLowerCase() === '</script' && isTagNameBoundary(html[i + 8])) {
+      if (doubleEscaped) {
+        doubleEscaped = false
+        i += 8
+        continue
+      }
+      const closeGt = html.indexOf('>', i + 8)
+      return closeGt === -1
+        ? len
+        : closeGt + 1
+    }
+    i++
+  }
+  return len
+}
 
 function parseHtmlAttributes(raw: string): Record<string, string> {
   const attrs: Record<string, string> = {}
@@ -1115,10 +1160,11 @@ function parseHtmlAttributes(raw: string): Record<string, string> {
   return attrs
 }
 
-function extractRobotsMetaContents(html: string): string[] {
+export function extractRobotsMetaContents(html: string): string[] {
   const results: string[] = []
   const len = html.length
   let i = 0
+  let templateDepth = 0
   while (i < len) {
     const lt = html.indexOf('<', i)
     if (lt === -1)
@@ -1163,7 +1209,20 @@ function extractRobotsMetaContents(html: string): string[] {
     if (gt >= len)
       break
     const nextPos = gt + 1
-    if (!isClosing && SKIP_RAW_HTML_ELEMENTS.has(tagName) && html[gt - 1] !== '/') {
+    const isSelfClosing = html[gt - 1] === '/'
+    if (tagName === 'template') {
+      if (isClosing)
+        templateDepth = Math.max(0, templateDepth - 1)
+      else if (!isSelfClosing)
+        templateDepth++
+      i = nextPos
+      continue
+    }
+    if (!isClosing && !isSelfClosing && tagName === 'script') {
+      i = skipScriptContent(html, nextPos)
+      continue
+    }
+    if (!isClosing && !isSelfClosing && SKIP_RAW_HTML_ELEMENTS.has(tagName)) {
       const closeRe = new RegExp(`</${tagName}(?:[\\s/>]|$)`, 'i')
       const closeMatch = closeRe.exec(html.slice(nextPos))
       if (!closeMatch) {
@@ -1177,7 +1236,7 @@ function extractRobotsMetaContents(html: string): string[] {
       }
       continue
     }
-    if (!isClosing && tagName === 'meta') {
+    if (!isClosing && templateDepth === 0 && tagName === 'meta') {
       const attrs = parseHtmlAttributes(html.slice(pos, gt))
       if (attrs.name?.trim().toLowerCase() === 'robots' && attrs.content) {
         const content = attrs.content.trim()
@@ -1190,6 +1249,13 @@ function extractRobotsMetaContents(html: string): string[] {
   return results
 }
 
+const PARAMETERIZED_ROBOTS_DIRECTIVES = new Set([
+  'max-snippet',
+  'max-image-preview',
+  'max-video-preview',
+  'unavailable_after',
+])
+
 function normalizeRobotsDirective(raw: string): string {
   return raw
     .replace(/\s+/g, ' ')
@@ -1197,11 +1263,26 @@ function normalizeRobotsDirective(raw: string): string {
     .trim()
 }
 
+/**
+ * Normalize a robots directive string into a valid ASCII HTTP header field value.
+ */
+export function normalizeRobotsHeaderValue(value: string): string {
+  return normalizeRobotsDirective(value)
+}
+
 function directiveKey(directive: string): string {
   const colon = directive.indexOf(':')
-  return (colon === -1
-    ? directive
-    : directive.slice(0, colon)).trim().toLowerCase()
+  if (colon === -1)
+    return directive.trim().toLowerCase()
+  const left = directive.slice(0, colon).trim().toLowerCase()
+  if (PARAMETERIZED_ROBOTS_DIRECTIVES.has(left))
+    return left
+  const right = directive.slice(colon + 1).trim()
+  const rightColon = right.indexOf(':')
+  const rightName = (rightColon === -1
+    ? right
+    : right.slice(0, rightColon)).trim().toLowerCase()
+  return `${left}:${rightName}`
 }
 
 function parseRobotsDirectives(rule: string): string[] {
@@ -1256,11 +1337,17 @@ export type RobotsHeaderMetaReconciliation
     | { _tag: 'KeepNoIndexHeader', headerRule: string, metaRule: string }
 
 /**
- * Compare an `X-Robots-Tag` header rule against actual `<meta name="robots">` elements in rendered HTML.
+ * Compare an `X-Robots-Tag` header rule against `<meta name="robots">` directives (either parsed
+ * from rendered HTML or supplied directly from resolved head tags).
  * The stricter `noindex` or `none` directive always wins while preserving orthogonal header directives.
  */
-export function reconcileRobotsHeaderWithMeta(headerRule: string, html: string): RobotsHeaderMetaReconciliation {
-  const metaContents = extractRobotsMetaContents(html)
+export function reconcileRobotsHeaderWithMeta(
+  headerRule: string,
+  htmlOrMetaContents: string | readonly string[],
+): RobotsHeaderMetaReconciliation {
+  const metaContents = typeof htmlOrMetaContents === 'string'
+    ? extractRobotsMetaContents(htmlOrMetaContents)
+    : htmlOrMetaContents.map(content => content.trim()).filter(Boolean)
   if (!metaContents.length)
     return { _tag: 'Aligned' }
 
