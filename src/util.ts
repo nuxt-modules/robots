@@ -1062,8 +1062,189 @@ export function isNoIndexRule(rule: string): boolean {
   return rule.split(',').some(part => ['noindex', 'none'].includes(part.trim().toLowerCase()))
 }
 
-const ROBOTS_META_TAG_RE = /<meta\s(?:[^>]*?\s)?name=["']robots["'][^>]*>/gi
-const ROBOTS_META_CONTENT_RE = /(?:^|\s)content=["']([^"']+)["']/i
+const SKIP_RAW_HTML_ELEMENTS = new Set([
+  'script',
+  'style',
+  'title',
+  'noscript',
+  'template',
+])
+
+function parseHtmlAttributes(raw: string): Record<string, string> {
+  const attrs: Record<string, string> = {}
+  const len = raw.length
+  let i = 0
+  while (i < len) {
+    while (i < len && /[\s/]/.test(raw[i]!))
+      i++
+    const nameStart = i
+    while (i < len && !/[\s=/>]/.test(raw[i]!))
+      i++
+    const name = raw.slice(nameStart, i).toLowerCase()
+    if (!name) {
+      i++
+      continue
+    }
+    while (i < len && /\s/.test(raw[i]!))
+      i++
+    let value = ''
+    if (raw[i] === '=') {
+      i++
+      while (i < len && /\s/.test(raw[i]!))
+        i++
+      const ch = raw[i]
+      if (ch === '"' || ch === '\'') {
+        i++
+        const valStart = i
+        while (i < len && raw[i] !== ch)
+          i++
+        value = raw.slice(valStart, i)
+        if (i < len)
+          i++
+      }
+      else {
+        const valStart = i
+        while (i < len && !/[\s>]/.test(raw[i]!))
+          i++
+        value = raw.slice(valStart, i)
+      }
+    }
+    if (!(name in attrs))
+      attrs[name] = value
+  }
+  return attrs
+}
+
+function extractRobotsMetaContents(html: string): string[] {
+  const results: string[] = []
+  const len = html.length
+  let i = 0
+  while (i < len) {
+    const lt = html.indexOf('<', i)
+    if (lt === -1)
+      break
+    if (html.startsWith('<!--', lt)) {
+      const end = html.indexOf('-->', lt + 4)
+      i = end === -1
+        ? len
+        : end + 3
+      continue
+    }
+    let pos = lt + 1
+    if (pos >= len)
+      break
+    const isClosing = html[pos] === '/'
+    if (isClosing)
+      pos++
+    const nameStart = pos
+    while (pos < len && /[a-z0-9:-]/i.test(html[pos]!))
+      pos++
+    const tagName = html.slice(nameStart, pos).toLowerCase()
+    if (!tagName) {
+      i = lt + 1
+      continue
+    }
+    let quote = ''
+    let gt = pos
+    while (gt < len) {
+      const ch = html[gt]!
+      if (quote) {
+        if (ch === quote)
+          quote = ''
+      }
+      else if (ch === '"' || ch === '\'') {
+        quote = ch
+      }
+      else if (ch === '>') {
+        break
+      }
+      gt++
+    }
+    if (gt >= len)
+      break
+    const nextPos = gt + 1
+    if (!isClosing && SKIP_RAW_HTML_ELEMENTS.has(tagName) && html[gt - 1] !== '/') {
+      const closeRe = new RegExp(`</${tagName}(?:[\\s/>]|$)`, 'i')
+      const closeMatch = closeRe.exec(html.slice(nextPos))
+      if (!closeMatch) {
+        i = len
+      }
+      else {
+        const closeGt = html.indexOf('>', nextPos + closeMatch.index)
+        i = closeGt === -1
+          ? len
+          : closeGt + 1
+      }
+      continue
+    }
+    if (!isClosing && tagName === 'meta') {
+      const attrs = parseHtmlAttributes(html.slice(pos, gt))
+      if (attrs.name?.trim().toLowerCase() === 'robots' && attrs.content) {
+        const content = attrs.content.trim()
+        if (content)
+          results.push(content)
+      }
+    }
+    i = nextPos
+  }
+  return results
+}
+
+function normalizeRobotsDirective(raw: string): string {
+  return raw
+    .replace(/\s+/g, ' ')
+    .replace(/[^\x20-\x7E]/g, '')
+    .trim()
+}
+
+function directiveKey(directive: string): string {
+  const colon = directive.indexOf(':')
+  return (colon === -1
+    ? directive
+    : directive.slice(0, colon)).trim().toLowerCase()
+}
+
+function parseRobotsDirectives(rule: string): string[] {
+  const directives: string[] = []
+  for (const part of rule.split(',')) {
+    const normalized = normalizeRobotsDirective(part)
+    if (normalized)
+      directives.push(normalized)
+  }
+  return directives
+}
+
+function mergeNoIndexDirectives(headerRule: string, metaRule: string): string {
+  const metaDirectives = parseRobotsDirectives(metaRule)
+  const metaKeys = new Set(metaDirectives.map(directiveKey))
+  const dropHeaderKeys = new Set(['index', 'all'])
+  if (metaKeys.has('none') || metaKeys.has('nofollow'))
+    dropHeaderKeys.add('follow')
+
+  const merged: string[] = []
+  const seen = new Set<string>()
+  const pushDirective = (directive: string) => {
+    const key = directiveKey(directive)
+    if (seen.has(key))
+      return
+    seen.add(key)
+    merged.push(directive)
+  }
+
+  for (const directive of metaDirectives)
+    pushDirective(directive)
+
+  for (const directive of parseRobotsDirectives(headerRule)) {
+    const key = directiveKey(directive)
+    if (dropHeaderKeys.has(key))
+      continue
+    if (metaKeys.has('none') && (key === 'noindex' || key === 'nofollow'))
+      continue
+    pushDirective(directive)
+  }
+
+  return merged.join(', ')
+}
 
 function isExplicitIndexRule(rule: string): boolean {
   return rule.split(',').some(part => ['index', 'all'].includes(part.trim().toLowerCase()))
@@ -1071,30 +1252,27 @@ function isExplicitIndexRule(rule: string): boolean {
 
 export type RobotsHeaderMetaReconciliation
   = | { _tag: 'Aligned' }
-    | { _tag: 'TightenHeader', headerRule: string, metaRule: string }
+    | { _tag: 'TightenHeader', headerRule: string, metaRule: string, nextHeaderRule: string }
     | { _tag: 'KeepNoIndexHeader', headerRule: string, metaRule: string }
 
 /**
- * Compare an `X-Robots-Tag` header rule against any `<meta name="robots">` tags in rendered HTML.
- * The stricter `noindex` or `none` directive always wins.
+ * Compare an `X-Robots-Tag` header rule against actual `<meta name="robots">` elements in rendered HTML.
+ * The stricter `noindex` or `none` directive always wins while preserving orthogonal header directives.
  */
 export function reconcileRobotsHeaderWithMeta(headerRule: string, html: string): RobotsHeaderMetaReconciliation {
-  const metaContents: string[] = []
-  for (const match of html.matchAll(ROBOTS_META_TAG_RE)) {
-    const content = match[0].match(ROBOTS_META_CONTENT_RE)?.[1]?.trim()
-    if (content)
-      metaContents.push(content)
-  }
+  const metaContents = extractRobotsMetaContents(html)
   if (!metaContents.length)
     return { _tag: 'Aligned' }
 
   const headerIsNoIndex = isNoIndexRule(headerRule)
   const noIndexMeta = metaContents.find(isNoIndexRule)
   if (!headerIsNoIndex && noIndexMeta) {
+    const normalizedMeta = parseRobotsDirectives(noIndexMeta).join(', ')
     return {
       _tag: 'TightenHeader',
       headerRule,
-      metaRule: noIndexMeta,
+      metaRule: normalizedMeta,
+      nextHeaderRule: mergeNoIndexDirectives(headerRule, noIndexMeta),
     }
   }
   if (headerIsNoIndex && !noIndexMeta) {
@@ -1103,7 +1281,7 @@ export function reconcileRobotsHeaderWithMeta(headerRule: string, html: string):
       return {
         _tag: 'KeepNoIndexHeader',
         headerRule,
-        metaRule: indexMeta,
+        metaRule: parseRobotsDirectives(indexMeta).join(', '),
       }
     }
   }

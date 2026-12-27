@@ -23,18 +23,18 @@ export default defineNuxtPlugin({
       ctx.rule = robotsDisabledValue
       ctx.indexable = false
     }
-    if (import.meta.prerender) {
-      nuxtApp.ssrContext?.head.hooks?.hook('tags:afterResolve', ({ tags }) => {
-        for (const tag of tags) {
-          if (tag.tag !== 'meta' || tag.props.name !== 'robots')
-            continue
-          // Error-page metadata must not make the static 404 fallback indexable.
-          if (prerenderedNotFound)
-            tag.props.content = robotsDisabledValue
+    nuxtApp.ssrContext?.head.hooks?.hook('tags:afterResolve', ({ tags }) => {
+      const forceDisabled = hasError()
+      for (const tag of tags) {
+        if (tag.tag !== 'meta' || tag.props.name?.toLowerCase() !== 'robots')
+          continue
+        // Error-page and 4xx/5xx metadata must not override the disabled rule.
+        if (forceDisabled)
+          tag.props.content = robotsDisabledValue
+        if (import.meta.prerender)
           event.context.robotsMetaRendered = true
-        }
-      })
-    }
+      }
+    })
     useHead({
       meta: [
         {

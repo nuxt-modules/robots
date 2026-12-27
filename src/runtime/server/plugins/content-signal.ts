@@ -17,7 +17,7 @@ export default defineNitroPlugin((nitro) => {
     if (getResponseStatus(event) >= 400) {
       setRobotsHeaderIfUnsent(event, robotsDisabledValue)
     }
-    else if (event.context.robots?.rule) {
+    else if (event.context._robotsHeaderUpdated && event.context.robots?.rule) {
       setRobotsHeaderIfUnsent(event, event.context.robots.rule)
     }
   })

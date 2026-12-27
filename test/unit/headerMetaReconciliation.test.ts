@@ -22,18 +22,79 @@ describe('isNoIndexRule', () => {
 
 describe('reconcileRobotsHeaderWithMeta', () => {
   it.each([
-    ['<meta name="robots" content="noindex">', 'noindex'],
-    ['<meta name="robots" content="noindex, nofollow">', 'noindex, nofollow'],
-    ['<meta name="robots" content="none">', 'none'],
-    ['<meta name="robots" content="NOINDEX, FOLLOW">', 'NOINDEX, FOLLOW'],
-    ['<meta content=\'noindex\' name=\'robots\'>', 'noindex'],
-    ['<meta name="robots" content="index, follow"><meta name="robots" content="noindex">', 'noindex'],
-  ])('tightens an indexable header when rendered HTML has %s', (headHtml, expectedMetaRule) => {
-    expect(reconcileRobotsHeaderWithMeta(ENABLED_RULE, headHtml)).toEqual({
+    [
+      ENABLED_RULE,
+      '<meta name="robots" content="noindex">',
+      'noindex',
+      'noindex, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1',
+    ],
+    [
+      ENABLED_RULE,
+      '<meta name="robots" content="noindex, nofollow">',
+      'noindex, nofollow',
+      'noindex, nofollow, max-image-preview:large, max-snippet:-1, max-video-preview:-1',
+    ],
+    [
+      'index, follow',
+      '<meta name="robots" content="none">',
+      'none',
+      'none',
+    ],
+    [
+      'index, nofollow, noimageindex',
+      '<meta name="robots" content="noindex">',
+      'noindex',
+      'noindex, nofollow, noimageindex',
+    ],
+    [
+      'index, nofollow, noimageindex',
+      '<meta name="robots" content="none">',
+      'none',
+      'none, noimageindex',
+    ],
+    [
+      'index, follow, max-snippet:-1',
+      '<meta name="robots" content="noindex, max-snippet:0">',
+      'noindex, max-snippet:0',
+      'noindex, max-snippet:0, follow',
+    ],
+    [
+      'index, follow',
+      '<meta name="robots" content="NOINDEX, FOLLOW">',
+      'NOINDEX, FOLLOW',
+      'NOINDEX, FOLLOW',
+    ],
+    [
+      'index, follow',
+      '<meta content=\'noindex\' name=\'robots\'>',
+      'noindex',
+      'noindex, follow',
+    ],
+    [
+      'index, follow',
+      '<meta name="robots" content="index, follow"><meta name="robots" content="noindex">',
+      'noindex',
+      'noindex, follow',
+    ],
+    [
+      'index, follow',
+      '<meta name="robots" content="noindex,\u202Fnofollow">',
+      'noindex, nofollow',
+      'noindex, nofollow',
+    ],
+  ])('tightens %j with %s', (headerRule, headHtml, expectedMetaRule, expectedNextHeader) => {
+    const result = reconcileRobotsHeaderWithMeta(headerRule, headHtml)
+    expect(result).toEqual({
       _tag: 'TightenHeader',
-      headerRule: ENABLED_RULE,
+      headerRule,
       metaRule: expectedMetaRule,
+      nextHeaderRule: expectedNextHeader,
     })
+    if (result._tag === 'TightenHeader') {
+      const headers = new Headers()
+      headers.set('X-Robots-Tag', result.nextHeaderRule)
+      expect(headers.get('x-robots-tag')).toBe(expectedNextHeader)
+    }
   })
 
   it.each([
@@ -55,6 +116,14 @@ describe('reconcileRobotsHeaderWithMeta', () => {
     [ENABLED_RULE, '<meta data-name="robots" content="noindex">'],
     [ENABLED_RULE, '<meta name="googlebot" content="noindex">'],
     [ENABLED_RULE, '<meta name="description" content="noindex">'],
+    [ENABLED_RULE, '<!-- <meta name="robots" content="noindex"> -->'],
+    [ENABLED_RULE, '<script>const tag = \'<meta name="robots" content="noindex">\'</script>'],
+    [ENABLED_RULE, '<script type="application/ld+json">{"example":"<meta name=\\"robots\\" content=\\"noindex\\">"}</script>'],
+    [ENABLED_RULE, '<style>/* <meta name="robots" content="noindex"> */</style>'],
+    [ENABLED_RULE, '<title><meta name="robots" content="noindex"></title>'],
+    [ENABLED_RULE, '<noscript><meta name="robots" content="noindex"></noscript>'],
+    [ENABLED_RULE, '<template><meta name="robots" content="noindex"></template>'],
+    [ENABLED_RULE, '<link rel="canonical" data-example=\'<meta name="robots" content="noindex">\'>'],
     [ENABLED_RULE, ''],
     [DISABLED_RULE, '<meta name="robots" content="noindex, nofollow">'],
     [DISABLED_RULE, '<meta name="robots" content="noindex">'],

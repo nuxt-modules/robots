@@ -22,6 +22,22 @@ function getEventStatus(event: any): number {
   return event?.res?.status ?? event?.node?.res?.statusCode ?? 200
 }
 
+function getEventRobotsHeader(event: any): string | undefined {
+  if (event?.res?.headers && typeof event.res.headers.get === 'function') {
+    const value = event.res.headers.get('x-robots-tag')
+    if (value)
+      return value
+  }
+  if (event?.node?.res && typeof event.node.res.getHeader === 'function') {
+    const value = event.node.res.getHeader('x-robots-tag')
+    if (Array.isArray(value))
+      return value.join(', ')
+    if (typeof value === 'string' && value)
+      return value
+  }
+  return undefined
+}
+
 function setEventRobotsHeader(event: any, value: string) {
   if (event?.res?.headers && typeof event.res.headers.set === 'function')
     event.res.headers.set('X-Robots-Tag', value)
@@ -70,10 +86,11 @@ export default defineNitroPlugin(async (nitroApp) => {
         rule: disabledValue,
         indexable: false,
       }
+      event.context._robotsHeaderUpdated = true
       setEventRobotsHeader(event, disabledValue)
     }
 
-    const headerRule = event.context.robots?.rule
+    const headerRule = getEventRobotsHeader(event) || event.context.robots?.rule
     if (!headerRule)
       return
 
@@ -82,14 +99,15 @@ export default defineNitroPlugin(async (nitroApp) => {
     if (reconciliation._tag === 'TightenHeader') {
       event.context.robots = {
         ...event.context.robots,
-        rule: reconciliation.metaRule,
+        rule: reconciliation.nextHeaderRule,
         indexable: false,
       }
-      setEventRobotsHeader(event, reconciliation.metaRule)
+      event.context._robotsHeaderUpdated = true
+      setEventRobotsHeader(event, reconciliation.nextHeaderRule)
       if (import.meta.dev) {
         warnConflictOnce(
-          `tighten:${path}:${reconciliation.metaRule}`,
-          `Page \`${path}\` rendered \`<meta name="robots" content="${reconciliation.metaRule}">\` while \`X-Robots-Tag\` was \`${reconciliation.headerRule}\`. Updated \`X-Robots-Tag\` to \`${reconciliation.metaRule}\`. Use \`useRobotsRule()\` or \`definePageMeta({ robots: false })\` instead.`,
+          `tighten:${path}:${reconciliation.nextHeaderRule}`,
+          `Page \`${path}\` rendered \`<meta name="robots" content="${reconciliation.metaRule}">\` while \`X-Robots-Tag\` was \`${reconciliation.headerRule}\`. Updated \`X-Robots-Tag\` to \`${reconciliation.nextHeaderRule}\`. Use \`useRobotsRule()\` or \`definePageMeta({ robots: false })\` instead.`,
         )
       }
     }

@@ -18,18 +18,43 @@ describe('header and meta robots reconciliation', () => {
     expect(await response.text()).toContain('<meta name="robots" content="index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1">')
   })
 
-  it('updates X-Robots-Tag when useSeoMeta sets noindex', async () => {
+  it('tightens X-Robots-Tag when useSeoMeta sets noindex while preserving other directives', async () => {
     const response = await fetch('/seo-meta-noindex')
     expect(response.status).toBe(200)
-    expect(response.headers.get('x-robots-tag')).toBe('noindex')
+    expect(response.headers.get('x-robots-tag')).toBe('noindex, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1')
+    expect(await response.text()).toContain('<meta name="robots" content="noindex">')
+  })
+
+  it('preserves route directives like nofollow and noimageindex when meta adds noindex', async () => {
+    const response = await fetch('/preserve-directives')
+    expect(response.status).toBe(200)
+    expect(response.headers.get('x-robots-tag')).toBe('noindex, nofollow, noimageindex')
     expect(await response.text()).toContain('<meta name="robots" content="noindex">')
   })
 
   it('updates X-Robots-Tag when useHead sets none', async () => {
     const response = await fetch('/head-none')
     expect(response.status).toBe(200)
-    expect(response.headers.get('x-robots-tag')).toBe('none')
+    expect(response.headers.get('x-robots-tag')).toBe('none, max-image-preview:large, max-snippet:-1, max-video-preview:-1')
     expect(await response.text()).toContain('<meta name="robots" content="none">')
+  })
+
+  it('normalizes Unicode whitespace in robots meta before writing X-Robots-Tag', async () => {
+    const response = await fetch('/unicode-space')
+    expect(response.status).toBe(200)
+    expect(response.headers.get('x-robots-tag')).toBe('noindex, nofollow, max-image-preview:large, max-snippet:-1, max-video-preview:-1')
+  })
+
+  it('ignores meta-shaped text inside inline scripts in head', async () => {
+    const response = await fetch('/inert-script')
+    expect(response.status).toBe(200)
+    expect(response.headers.get('x-robots-tag')).toBe('index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1')
+  })
+
+  it('preserves X-Robots-Tag set directly by a Nitro server route handler', async () => {
+    const response = await fetch('/custom-handler')
+    expect(response.status).toBe(200)
+    expect(response.headers.get('x-robots-tag')).toBe('noindex')
   })
 
   it('keeps X-Robots-Tag noindex when page meta sets index on a non-indexable route', async () => {
@@ -73,6 +98,13 @@ describe('header and meta robots reconciliation', () => {
 
   it('emits robotsDisabledValue when a page sets a 404 response status', async () => {
     const response = await fetch('/status-404')
+    expect(response.status).toBe(404)
+    expect(response.headers.get('x-robots-tag')).toBe('noindex, nofollow')
+    expect(await response.text()).toContain('<meta name="robots" content="noindex, nofollow">')
+  })
+
+  it('enforces robotsDisabledValue meta on a 404 page even when useSeoMeta sets index', async () => {
+    const response = await fetch('/status-404-override')
     expect(response.status).toBe(404)
     expect(response.headers.get('x-robots-tag')).toBe('noindex, nofollow')
     expect(await response.text()).toContain('<meta name="robots" content="noindex, nofollow">')
