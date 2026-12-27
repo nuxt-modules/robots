@@ -88,6 +88,12 @@ describe('reconcileRobotsHeaderWithMeta', () => {
       'noindex',
       'noindex, googlebot: nofollow, googlebot: noimageindex',
     ],
+    [
+      'otherbot: nofollow, noimageindex, googlebot: nofollow, noimageindex',
+      '<meta name="robots" content="noindex">',
+      'noindex',
+      'noindex, otherbot: nofollow, noimageindex, googlebot: nofollow, noimageindex',
+    ],
   ])('tightens %j with %s', (headerRule, headHtml, expectedMetaRule, expectedNextHeader) => {
     const result = reconcileRobotsHeaderWithMeta(headerRule, headHtml)
     expect(result).toEqual({
@@ -125,6 +131,7 @@ describe('reconcileRobotsHeaderWithMeta', () => {
     [ENABLED_RULE, '<!-- <meta name="robots" content="noindex"> -->'],
     [ENABLED_RULE, '<script>const tag = \'<meta name="robots" content="noindex">\'</script>'],
     [ENABLED_RULE, '<script><!-- <script></script><meta name="robots" content="noindex"> --></script>'],
+    [ENABLED_RULE, '<script><!-- <script></script\u00A0></script><meta name=robots content=noindex> --></script>'],
     [ENABLED_RULE, '<script type="application/ld+json">{"example":"<meta name=\\"robots\\" content=\\"noindex\\">"}</script>'],
     [ENABLED_RULE, '<style>/* <meta name="robots" content="noindex"> */</style>'],
     [ENABLED_RULE, '<title><meta name="robots" content="noindex"></title>'],

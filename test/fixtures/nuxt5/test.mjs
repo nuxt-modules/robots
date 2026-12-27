@@ -69,6 +69,10 @@ try {
   assert.equal(headerAndMeta.status, 200)
   assert.equal(headerAndMeta.headers.get('x-robots-tag'), 'noindex')
   assert.match(await headerAndMeta.text(), /<meta name="robots" content="noindex"/)
+  // A configured noindex route cannot be weakened to index via header + meta on Nitro 3.
+  const privateAttemptIndex = await fetch(`${origin}/private?meta=attempt-index`)
+  assert.equal(privateAttemptIndex.status, 200)
+  assert.equal(privateAttemptIndex.headers.get('x-robots-tag'), 'noindex, nofollow')
   // Runtime 4xx/5xx responses emit robotsDisabledValue on Nitro 3.
   const status404 = await fetch(`${origin}/?meta=status404`)
   assert.equal(status404.status, 404)

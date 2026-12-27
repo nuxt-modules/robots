@@ -25,19 +25,15 @@ export default defineNuxtPlugin({
     }
     nuxtApp.ssrContext?.head.hooks?.hook('tags:afterResolve', ({ tags }) => {
       const forceDisabled = hasError()
-      const resolvedMeta: string[] = []
       for (const tag of tags) {
         if (tag.tag !== 'meta' || tag.props.name?.toLowerCase() !== 'robots')
           continue
         // Error-page and 4xx/5xx metadata must not override the disabled rule.
         if (forceDisabled)
           tag.props.content = robotsDisabledValue
-        if (typeof tag.props.content === 'string' && tag.props.content.trim())
-          resolvedMeta.push(tag.props.content)
         if (import.meta.prerender)
           event.context.robotsMetaRendered = true
       }
-      event.context._robotsResolvedMeta = resolvedMeta
     })
     useHead({
       meta: [

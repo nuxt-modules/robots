@@ -12,6 +12,10 @@ else if (mode === 'header-and-meta-noindex') {
   useResponseHeader('X-Robots-Tag').value = 'noindex'
   useSeoMeta({ robots: 'noindex' })
 }
+else if (mode === 'attempt-index') {
+  useResponseHeader('X-Robots-Tag').value = 'index, follow'
+  useSeoMeta({ robots: 'index, follow' })
+}
 else if (mode === 'status404') {
   setResponseStatus(404)
 }
