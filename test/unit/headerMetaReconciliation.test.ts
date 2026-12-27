@@ -15,6 +15,11 @@ describe('isNoIndexRule', () => {
     ['index, follow', false],
     ['noai, noimageai', false],
     ['', false],
+    ['unavailable_after: Wed, 25 Jun 2031 15:00:00 GMT, noindex', true],
+    ['unavailable_after: Wednesday, 25-Jun-31 15:00:00 GMT, none', true],
+    ['googlebot: unavailable_after: Wed, 25 Jun 2031 15:00:00 GMT, noindex', false],
+    ['no\u200Bindex', false],
+    ['noindex\u200B', false],
   ])('classifies %j as %s', (rule, expected) => {
     expect(isNoIndexRule(rule)).toBe(expected)
   })
@@ -86,13 +91,49 @@ describe('reconcileRobotsHeaderWithMeta', () => {
       'googlebot: nofollow, googlebot: noimageindex',
       '<meta name="robots" content="noindex">',
       'noindex',
-      'noindex, googlebot: nofollow, googlebot: noimageindex',
+      'noindex, googlebot: nofollow, noimageindex',
     ],
     [
       'otherbot: nofollow, noimageindex, googlebot: nofollow, noimageindex',
       '<meta name="robots" content="noindex">',
       'noindex',
       'noindex, otherbot: nofollow, noimageindex, googlebot: nofollow, noimageindex',
+    ],
+    [
+      'googlebot: nofollow, otherbot: noimageindex, googlebot: nofollow, max-snippet:0',
+      '<meta name="robots" content="noindex">',
+      'noindex',
+      'noindex, googlebot: nofollow, otherbot: noimageindex, googlebot: max-snippet:0',
+    ],
+    [
+      'googlebot: unavailable_after: Wed, 25 Jun 2031 15:00:00 GMT, noimageindex',
+      '<meta name="robots" content="noindex">',
+      'noindex',
+      'noindex, googlebot: unavailable_after: Wed, 25 Jun 2031 15:00:00 GMT, noimageindex',
+    ],
+    [
+      'index, follow',
+      '<meta name="robots" content="noindex, no\u200Bfollow">',
+      'noindex',
+      'noindex, follow',
+    ],
+    [
+      'index, follow',
+      '<meta name="robots" content="no&#105;ndex">',
+      'noindex',
+      'noindex, follow',
+    ],
+    [
+      'index, follow',
+      '<meta name="&#114;obots" content="&#x6e;oindex&comma; nofollow">',
+      'noindex, nofollow',
+      'noindex, nofollow',
+    ],
+    [
+      'index, unavailable_after: Wed, 25 Jun 2031 15:00:00 GMT',
+      '<meta name="robots" content="noindex">',
+      'noindex',
+      'noindex, unavailable_after: Wed, 25 Jun 2031 15:00:00 GMT',
     ],
   ])('tightens %j with %s', (headerRule, headHtml, expectedMetaRule, expectedNextHeader) => {
     const result = reconcileRobotsHeaderWithMeta(headerRule, headHtml)
@@ -124,6 +165,8 @@ describe('reconcileRobotsHeaderWithMeta', () => {
 
   it.each([
     [ENABLED_RULE, '<meta name="robots" content="index, follow">'],
+    [ENABLED_RULE, '<meta name="robots" content="no\u200Bindex">'],
+    [ENABLED_RULE, '<meta name="robots" content="no&#8203;index">'],
     [ENABLED_RULE, '<meta name="robots" data-production-content="noindex" content="index, follow">'],
     [ENABLED_RULE, '<meta data-name="robots" content="noindex">'],
     [ENABLED_RULE, '<meta name="googlebot" content="noindex">'],

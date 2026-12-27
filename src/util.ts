@@ -1117,6 +1117,49 @@ function skipScriptContent(html: string, start: number): number {
   return len
 }
 
+const HTML_NAMED_ENTITIES: Record<string, string> = {
+  amp: '&',
+  lt: '<',
+  gt: '>',
+  quot: '"',
+  apos: '\'',
+  nbsp: '\u00A0',
+  tab: '\t',
+  newline: '\n',
+  comma: ',',
+  colon: ':',
+  sol: '/',
+  lowbar: '_',
+  hyphen: '-',
+  dash: '-',
+  period: '.',
+  plus: '+',
+  num: '#',
+}
+
+const HTML_ENTITY_RE = /&(?:#x([0-9a-f]+)|#(\d+)|([a-z]+));?/gi
+
+function decodeHtmlEntities(value: string): string {
+  if (!value.includes('&'))
+    return value
+  return value.replace(HTML_ENTITY_RE, (full, hex: string | undefined, dec: string | undefined, named: string | undefined) => {
+    if (hex || dec) {
+      const cp = hex
+        ? Number.parseInt(hex, 16)
+        : Number.parseInt(dec!, 10)
+      if (!Number.isFinite(cp) || cp === 0 || cp > 0x10FFFF || (cp >= 0xD800 && cp <= 0xDFFF))
+        return '\uFFFD'
+      return String.fromCodePoint(cp)
+    }
+    if (named && full.endsWith(';')) {
+      const decoded = HTML_NAMED_ENTITIES[named.toLowerCase()]
+      if (decoded !== undefined)
+        return decoded
+    }
+    return full
+  })
+}
+
 function parseHtmlAttributes(raw: string): Record<string, string> {
   const attrs: Record<string, string> = {}
   const len = raw.length
@@ -1145,7 +1188,7 @@ function parseHtmlAttributes(raw: string): Record<string, string> {
         const valStart = i
         while (i < len && raw[i] !== ch)
           i++
-        value = raw.slice(valStart, i)
+        value = decodeHtmlEntities(raw.slice(valStart, i))
         if (i < len)
           i++
       }
@@ -1153,7 +1196,7 @@ function parseHtmlAttributes(raw: string): Record<string, string> {
         const valStart = i
         while (i < len && raw[i] !== '>' && !HTML_ASCII_WHITESPACE_RE.test(raw[i]!))
           i++
-        value = raw.slice(valStart, i)
+        value = decodeHtmlEntities(raw.slice(valStart, i))
       }
     }
     if (!(name in attrs))
@@ -1258,9 +1301,13 @@ const PARAMETERIZED_ROBOTS_DIRECTIVES = new Set([
   'unavailable_after',
 ])
 
+const RFC_WEEKDAY_RE = /^(?:mon(?:day)?|tue(?:sday)?|wed(?:nesday)?|thu(?:rsday)?|fri(?:day)?|sat(?:urday)?|sun(?:day)?)$/i
+const VALID_ROBOTS_TOKEN_RE = /^[\w-]+$/
+
 interface ParsedRobotsDirective {
-  raw: string
+  body: string
   crawler: string
+  crawlerRaw: string
   name: string
   key: string
 }
@@ -1279,54 +1326,101 @@ export function normalizeRobotsHeaderValue(value: string): string {
   return normalizeRobotsDirective(value)
 }
 
+function splitRobotsDirectiveTokens(rule: string): string[] {
+  const parts = rule.split(',')
+  const tokens: string[] = []
+  for (let i = 0; i < parts.length; i++) {
+    let token = parts[i]!
+    // RFC 822/1123/850 dates in `unavailable_after` include a comma after the weekday.
+    const match = token.match(/(?:^|:)\s*unavailable_after\s*:\s*([a-z]+)\s*$/i)
+    if (match && RFC_WEEKDAY_RE.test(match[1]!) && i + 1 < parts.length)
+      token = `${token},${parts[++i]!}`
+    tokens.push(token)
+  }
+  return tokens
+}
+
 function parseScopedRobotsDirectives(rule: string): ParsedRobotsDirective[] {
   const directives: ParsedRobotsDirective[] = []
   let activeCrawler = ''
-  for (const part of rule.split(',')) {
-    const raw = normalizeRobotsDirective(part)
-    if (!raw)
+  let activeCrawlerRaw = ''
+  for (const part of splitRobotsDirectiveTokens(rule)) {
+    // Keep non-ASCII characters intact so invalid tokens like `no\u200Bindex` do not match `noindex`.
+    const trimmed = part.trim()
+    if (!trimmed)
       continue
-    const colon = raw.indexOf(':')
+    const colon = trimmed.indexOf(':')
     if (colon !== -1) {
-      const left = raw.slice(0, colon).trim().toLowerCase()
+      const leftRaw = trimmed.slice(0, colon).trim()
+      const left = leftRaw.toLowerCase()
       if (PARAMETERIZED_ROBOTS_DIRECTIVES.has(left)) {
         const key = activeCrawler
           ? `${activeCrawler}:${left}`
           : left
         directives.push({
-          raw,
+          body: trimmed,
           crawler: activeCrawler,
+          crawlerRaw: activeCrawlerRaw,
           name: left,
           key,
         })
         continue
       }
-      activeCrawler = left
-      const right = raw.slice(colon + 1).trim()
-      const rightColon = right.indexOf(':')
-      const name = (rightColon === -1
-        ? right
-        : right.slice(0, rightColon)).trim().toLowerCase()
-      directives.push({
-        raw,
-        crawler: activeCrawler,
-        name,
-        key: `${activeCrawler}:${name}`,
-      })
-      continue
+      if (VALID_ROBOTS_TOKEN_RE.test(leftRaw)) {
+        activeCrawler = left
+        activeCrawlerRaw = leftRaw
+        const right = trimmed.slice(colon + 1).trim()
+        if (!right)
+          continue
+        const rightColon = right.indexOf(':')
+        const name = (rightColon === -1
+          ? right
+          : right.slice(0, rightColon)).trim().toLowerCase()
+        directives.push({
+          body: right,
+          crawler: activeCrawler,
+          crawlerRaw: activeCrawlerRaw,
+          name,
+          key: `${activeCrawler}:${name}`,
+        })
+        continue
+      }
     }
-    const name = raw.toLowerCase()
+    const name = trimmed.toLowerCase()
     const key = activeCrawler
       ? `${activeCrawler}:${name}`
       : name
     directives.push({
-      raw,
+      body: trimmed,
       crawler: activeCrawler,
+      crawlerRaw: activeCrawlerRaw,
       name,
       key,
     })
   }
   return directives
+}
+
+function formatSerializedDirectives(directives: ParsedRobotsDirective[]): string {
+  const output: string[] = []
+  let emittedCrawler = ''
+  for (const directive of directives) {
+    if (!VALID_ROBOTS_TOKEN_RE.test(directive.name))
+      continue
+    const body = normalizeRobotsDirective(directive.body)
+    if (!body)
+      continue
+    if (directive.crawler !== emittedCrawler) {
+      emittedCrawler = directive.crawler
+      output.push(directive.crawler
+        ? `${directive.crawlerRaw}: ${body}`
+        : body)
+    }
+    else {
+      output.push(body)
+    }
+  }
+  return output.join(', ')
 }
 
 function mergeNoIndexDirectives(headerRule: string, metaRule: string): string {
@@ -1336,13 +1430,17 @@ function mergeNoIndexDirectives(headerRule: string, metaRule: string): string {
   if (metaUnscopedNames.has('none') || metaUnscopedNames.has('nofollow'))
     dropUnscopedNames.add('follow')
 
-  const merged: string[] = []
+  const unscoped: ParsedRobotsDirective[] = []
+  const scoped: ParsedRobotsDirective[] = []
   const seen = new Set<string>()
   const pushDirective = (directive: ParsedRobotsDirective) => {
-    if (seen.has(directive.key))
+    if (!VALID_ROBOTS_TOKEN_RE.test(directive.name) || seen.has(directive.key))
       return
     seen.add(directive.key)
-    merged.push(directive.raw)
+    if (directive.crawler)
+      scoped.push(directive)
+    else
+      unscoped.push(directive)
   }
 
   for (const directive of metaDirectives)
@@ -1358,7 +1456,10 @@ function mergeNoIndexDirectives(headerRule: string, metaRule: string): string {
     pushDirective(directive)
   }
 
-  return merged.join(', ')
+  return formatSerializedDirectives([
+    ...unscoped,
+    ...scoped,
+  ])
 }
 
 function isExplicitIndexRule(rule: string): boolean {
@@ -1388,7 +1489,7 @@ export function reconcileRobotsHeaderWithMeta(
   const headerIsNoIndex = isNoIndexRule(headerRule)
   const noIndexMeta = metaContents.find(isNoIndexRule)
   if (!headerIsNoIndex && noIndexMeta) {
-    const normalizedMeta = parseScopedRobotsDirectives(noIndexMeta).map(d => d.raw).join(', ')
+    const normalizedMeta = formatSerializedDirectives(parseScopedRobotsDirectives(noIndexMeta))
     return {
       _tag: 'TightenHeader',
       headerRule,
@@ -1402,7 +1503,7 @@ export function reconcileRobotsHeaderWithMeta(
       return {
         _tag: 'KeepNoIndexHeader',
         headerRule,
-        metaRule: parseScopedRobotsDirectives(indexMeta).map(d => d.raw).join(', '),
+        metaRule: formatSerializedDirectives(parseScopedRobotsDirectives(indexMeta)),
       }
     }
   }
