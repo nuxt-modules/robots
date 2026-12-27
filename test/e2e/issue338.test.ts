@@ -39,11 +39,17 @@ describe('issue 338 production indexing', () => {
   })
   it.each([
     '/private/settings',
-    '/private/not-a-number',
     '/public-child',
     '/authored',
   ])('keeps public routes indexable at %s', async (path) => {
     expect((await fetch(path)).headers.get('x-robots-tag')).not.toContain('noindex')
+  })
+  it('does not apply numeric private metadata to /private/not-a-number while still noindexing the 404 response', async () => {
+    const response = await fetch('/private/not-a-number')
+    expect(response.status).toBe(404)
+    expect(response.headers.get('x-robots-tag')).toBe('noindex, nofollow')
+    const result = await (await fetch('/api/robots-check?path=/private/not-a-number')).json()
+    expect(result.page.indexable).toBe(true)
   })
   it.each([
     ['/directives', 'noai'],

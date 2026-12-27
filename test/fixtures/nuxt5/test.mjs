@@ -59,6 +59,19 @@ try {
   assert.equal(debugPath.indexable, false)
   const debug = await fetch(`${origin}/__robots__/debug.json`).then(response => response.json())
   assert.match(debug.robotsTxt, /User-agent: \*/)
+  // Meta noindex tightens an indexable X-Robots-Tag on Nitro 3.
+  const metaNoindex = await fetch(`${origin}/?meta=noindex`)
+  assert.equal(metaNoindex.status, 200)
+  assert.equal(metaNoindex.headers.get('x-robots-tag'), 'noindex')
+  assert.match(await metaNoindex.text(), /<meta name="robots" content="noindex"/)
+  // Runtime 4xx/5xx responses emit robotsDisabledValue on Nitro 3.
+  const status404 = await fetch(`${origin}/?meta=status404`)
+  assert.equal(status404.status, 404)
+  assert.equal(status404.headers.get('x-robots-tag'), 'noindex, nofollow')
+  assert.match(await status404.text(), /<meta name="robots" content="noindex, nofollow"/)
+  const boom = await fetch(`${origin}/api/boom`)
+  assert.equal(boom.status, 500)
+  assert.equal(boom.headers.get('x-robots-tag'), 'noindex, nofollow')
 }
 finally {
   server.kill()

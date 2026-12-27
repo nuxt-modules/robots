@@ -1059,7 +1059,55 @@ export function robotsDirectivesFromObject(obj: Record<string, any>): string[] {
  * Whether a robots rule, such as `noindex, nofollow`, stops a search engine from indexing.
  */
 export function isNoIndexRule(rule: string): boolean {
-  return rule.split(',').some(part => ['noindex', 'none'].includes(part.trim()))
+  return rule.split(',').some(part => ['noindex', 'none'].includes(part.trim().toLowerCase()))
+}
+
+const ROBOTS_META_TAG_RE = /<meta\s(?:[^>]*?\s)?name=["']robots["'][^>]*>/gi
+const ROBOTS_META_CONTENT_RE = /(?:^|\s)content=["']([^"']+)["']/i
+
+function isExplicitIndexRule(rule: string): boolean {
+  return rule.split(',').some(part => ['index', 'all'].includes(part.trim().toLowerCase()))
+}
+
+export type RobotsHeaderMetaReconciliation
+  = | { _tag: 'Aligned' }
+    | { _tag: 'TightenHeader', headerRule: string, metaRule: string }
+    | { _tag: 'KeepNoIndexHeader', headerRule: string, metaRule: string }
+
+/**
+ * Compare an `X-Robots-Tag` header rule against any `<meta name="robots">` tags in rendered HTML.
+ * The stricter `noindex` or `none` directive always wins.
+ */
+export function reconcileRobotsHeaderWithMeta(headerRule: string, html: string): RobotsHeaderMetaReconciliation {
+  const metaContents: string[] = []
+  for (const match of html.matchAll(ROBOTS_META_TAG_RE)) {
+    const content = match[0].match(ROBOTS_META_CONTENT_RE)?.[1]?.trim()
+    if (content)
+      metaContents.push(content)
+  }
+  if (!metaContents.length)
+    return { _tag: 'Aligned' }
+
+  const headerIsNoIndex = isNoIndexRule(headerRule)
+  const noIndexMeta = metaContents.find(isNoIndexRule)
+  if (!headerIsNoIndex && noIndexMeta) {
+    return {
+      _tag: 'TightenHeader',
+      headerRule,
+      metaRule: noIndexMeta,
+    }
+  }
+  if (headerIsNoIndex && !noIndexMeta) {
+    const indexMeta = metaContents.find(isExplicitIndexRule)
+    if (indexMeta) {
+      return {
+        _tag: 'KeepNoIndexHeader',
+        headerRule,
+        metaRule: indexMeta,
+      }
+    }
+  }
+  return { _tag: 'Aligned' }
 }
 
 export function normaliseRobotsRouteRule(config: RobotsRouteRuleConfig | undefined | null) {
