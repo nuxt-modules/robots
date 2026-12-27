@@ -1066,6 +1066,7 @@ const SKIP_RAW_HTML_ELEMENTS = new Set([
   'script',
   'style',
   'title',
+  'textarea',
   'noscript',
 ])
 
@@ -1267,6 +1268,39 @@ function parseHtmlAttributes(raw: string): Record<string, string> {
   return attrs
 }
 
+function findHtmlTagEnd(html: string, start: number): number {
+  const len = html.length
+  let i = start
+  while (i < len) {
+    while (i < len && (html[i] === '/' || HTML_ASCII_WHITESPACE_RE.test(html[i]!)))
+      i++
+    if (i >= len || html[i] === '>')
+      return i
+    while (i < len && html[i] !== '=' && html[i] !== '/' && html[i] !== '>' && !HTML_ASCII_WHITESPACE_RE.test(html[i]!))
+      i++
+    while (i < len && HTML_ASCII_WHITESPACE_RE.test(html[i]!))
+      i++
+    if (html[i] === '=') {
+      i++
+      while (i < len && HTML_ASCII_WHITESPACE_RE.test(html[i]!))
+        i++
+      const ch = html[i]
+      if (ch === '"' || ch === '\'') {
+        i++
+        while (i < len && html[i] !== ch)
+          i++
+        if (i < len)
+          i++
+      }
+      else {
+        while (i < len && html[i] !== '>' && !HTML_ASCII_WHITESPACE_RE.test(html[i]!))
+          i++
+      }
+    }
+  }
+  return len
+}
+
 export function extractRobotsMetaContents(html: string): string[] {
   const results: string[] = []
   const len = html.length
@@ -1297,39 +1331,25 @@ export function extractRobotsMetaContents(html: string): string[] {
       i = lt + 1
       continue
     }
-    let quote = ''
-    let gt = pos
-    while (gt < len) {
-      const ch = html[gt]!
-      if (quote) {
-        if (ch === quote)
-          quote = ''
-      }
-      else if (ch === '"' || ch === '\'') {
-        quote = ch
-      }
-      else if (ch === '>') {
-        break
-      }
-      gt++
-    }
+    const gt = findHtmlTagEnd(html, pos)
     if (gt >= len)
       break
     const nextPos = gt + 1
-    const isSelfClosing = html[gt - 1] === '/'
+    // HTML elements (`template`, `script`, `style`, `title`, `textarea`, `noscript`) are never
+    // self-closing in HTML documents; a trailing `/` may also belong to an unquoted attribute value.
     if (tagName === 'template') {
       if (isClosing)
         templateDepth = Math.max(0, templateDepth - 1)
-      else if (!isSelfClosing)
+      else
         templateDepth++
       i = nextPos
       continue
     }
-    if (!isClosing && !isSelfClosing && tagName === 'script') {
+    if (!isClosing && tagName === 'script') {
       i = skipScriptContent(html, nextPos)
       continue
     }
-    if (!isClosing && !isSelfClosing && SKIP_RAW_HTML_ELEMENTS.has(tagName)) {
+    if (!isClosing && SKIP_RAW_HTML_ELEMENTS.has(tagName)) {
       const closeRe = new RegExp(`</${tagName}(?:[\\t\\n\\f\\r />]|$)`, 'i')
       const closeMatch = closeRe.exec(html.slice(nextPos))
       if (!closeMatch) {
