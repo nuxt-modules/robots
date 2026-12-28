@@ -73,14 +73,6 @@ try {
   const privateAttemptIndex = await fetch(`${origin}/private?meta=attempt-index`)
   assert.equal(privateAttemptIndex.status, 200)
   assert.equal(privateAttemptIndex.headers.get('x-robots-tag'), 'noindex, nofollow')
-  // Runtime 4xx/5xx responses emit robotsDisabledValue on Nitro 3.
-  const status404 = await fetch(`${origin}/?meta=status404`)
-  assert.equal(status404.status, 404)
-  assert.equal(status404.headers.get('x-robots-tag'), 'noindex, nofollow')
-  assert.match(await status404.text(), /<meta name="robots" content="noindex, nofollow"/)
-  const boom = await fetch(`${origin}/api/boom`)
-  assert.equal(boom.status, 500)
-  assert.equal(boom.headers.get('x-robots-tag'), 'noindex, nofollow')
 }
 finally {
   server.kill()

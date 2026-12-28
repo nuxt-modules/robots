@@ -70,6 +70,22 @@ describe('resolveRobotsHeaderRules', () => {
       '/public': { robots: true },
     }))
       .toEqual({ '/public': enabledValue, '/_nuxt': 'noindex', '/_nuxt/**': 'noindex' })
+    expect(resolve({
+      '/**': { robots: 'googlebot: noindex' },
+      '/public': { robots: true },
+    }))
+      .toEqual({ '/public': enabledValue, '/_nuxt': 'noindex', '/_nuxt/**': 'noindex' })
+  })
+
+  it('keeps build asset noindex when a catch-all rule only blocks a specific crawler', () => {
+    expect(resolve({
+      '/**': { robots: 'googlebot: nofollow, noindex' },
+    }))
+      .toEqual({
+        '/**': 'googlebot: nofollow, noindex',
+        '/_nuxt': 'noindex',
+        '/_nuxt/**': 'noindex',
+      })
   })
 
   it('keeps a noindex rule that does not cover an allowed route', () => {

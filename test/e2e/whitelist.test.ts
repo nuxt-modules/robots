@@ -11,15 +11,6 @@ await setup({
   rootDir: resolve('../fixtures/basic'),
   build: true,
   nuxtConfig: {
-    hooks: {
-      'pages:extend': (pages) => {
-        pages.push({
-          name: 'catch-all',
-          path: '/:pathMatch(.*)*',
-          file: resolve('../fixtures/basic/pages/index.vue'),
-        })
-      },
-    },
     robots: {
       groups: [
         {

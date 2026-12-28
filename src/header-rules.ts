@@ -1,7 +1,7 @@
 import type { RobotsRouteRuleConfig } from './runtime/types'
 import { createNitroRouteRuleMatcher } from 'nuxtseo-shared/server'
 import { withoutTrailingSlash } from 'ufo'
-import { isNoIndexRule, normaliseRobotsRouteRule } from './util.ts'
+import { isNoIndexRule, isUnscopedNoIndexRule, normaliseRobotsRouteRule } from './util.ts'
 
 export interface RobotsHeaderRulesInput {
   /** The route rules from the Nuxt config, including the module's own build asset rules. */
@@ -66,8 +66,12 @@ export function resolveRobotsHeaderRules(input: RobotsHeaderRulesInput): Record<
     const robotRule = normaliseRobotsRouteRule(rules)
     if (!robotRule)
       continue
-    headerRules[route] = robotRule.rule || (robotRule.allow ? input.robotsEnabledValue : input.robotsDisabledValue)
-    ;(robotRule.allow ? allowRoutes : noIndexRoutes).push(route)
+    const headerValue = robotRule.rule || (robotRule.allow ? input.robotsEnabledValue : input.robotsDisabledValue)
+    headerRules[route] = headerValue
+    if (robotRule.allow && !isNoIndexRule(headerValue))
+      allowRoutes.push(route)
+    else
+      noIndexRoutes.push(route)
   }
 
   // A noindex rule covering an allowed route would send noindex to it: Nitro merges the more
@@ -101,7 +105,7 @@ export function resolveRobotsHeaderRules(input: RobotsHeaderRulesInput): Record<
   })
   for (const [route, examplePath] of buildAssetsRoutes) {
     const userRule = matchUserRule(examplePath).rule
-    if (userRule && isNoIndexRule(userRule))
+    if (userRule && isUnscopedNoIndexRule(userRule))
       delete headerRules[route]
   }
   return headerRules

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { isNoIndexRule, normalizeRobotsHeaderValue, reconcileRobotsHeaderWithMeta } from '../../src/util'
+import { isNoIndexRule, mergeRobotsHeaderWithConfiguredRestrictions, normalizeRobotsHeaderValue, reconcileRobotsHeaderWithMeta } from '../../src/util'
 
 const ENABLED_RULE = 'index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1'
 const DISABLED_RULE = 'noindex, nofollow'
@@ -144,6 +144,18 @@ describe('reconcileRobotsHeaderWithMeta', () => {
       'noindex, unavailable_after: 2031-06-25',
     ],
     [
+      'index, unavailable_after: 20310625T150000Z',
+      '<meta name="robots" content="noindex">',
+      'noindex',
+      'noindex, unavailable_after: 20310625T150000Z',
+    ],
+    [
+      'index, unavailable_after: 20310625T150000Z',
+      '<meta name="robots" content="noindex, unavailable_after: 20310625T120000Z">',
+      'noindex, unavailable_after: 20310625T120000Z',
+      'noindex, unavailable_after: 20310625T120000Z',
+    ],
+    [
       'googlebot: nofollow, noindex',
       '<meta name="robots" content="noindex">',
       'noindex',
@@ -164,6 +176,18 @@ describe('reconcileRobotsHeaderWithMeta', () => {
     [
       'index, follow',
       '<template><svg><![CDATA[<script>]]></svg></template><meta name=robots content=noindex>',
+      'noindex',
+      'noindex, follow',
+    ],
+    [
+      'index, follow',
+      '<template><svg><script><![CDATA[const text = "</script><svg>";]]></script></svg></template><meta name=robots content=noindex>',
+      'noindex',
+      'noindex, follow',
+    ],
+    [
+      'index, follow',
+      '<template><svg><style><![CDATA[/* </style><svg> */]]></style></svg></template><meta name=robots content=noindex>',
       'noindex',
       'noindex, follow',
     ],
@@ -293,5 +317,13 @@ describe('reconcileRobotsHeaderWithMeta', () => {
 
   it('normalizes Unicode whitespace for HTTP header safety', () => {
     expect(normalizeRobotsHeaderValue('noindex,\u202Fnofollow')).toBe('noindex, nofollow')
+  })
+
+  it('preserves explicit route restrictions when a page sets an unscoped noindex header', () => {
+    expect(mergeRobotsHeaderWithConfiguredRestrictions('noindex, noarchive', 'index, nofollow')).toBe('noindex, noarchive, nofollow')
+    expect(mergeRobotsHeaderWithConfiguredRestrictions('noindex, follow', 'index, nofollow')).toBe('noindex, nofollow')
+    expect(mergeRobotsHeaderWithConfiguredRestrictions('noindex, max-snippet:50', 'index, max-snippet:0')).toBe('noindex, max-snippet:0')
+    expect(mergeRobotsHeaderWithConfiguredRestrictions('noindex', ENABLED_RULE)).toBeUndefined()
+    expect(mergeRobotsHeaderWithConfiguredRestrictions('none', 'index, nofollow')).toBeUndefined()
   })
 })

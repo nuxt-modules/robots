@@ -1087,12 +1087,19 @@ function isHtmlTagNameBoundary(ch: string | undefined): boolean {
  * Advance past the end of a `<script>` element following HTML5 script data,
  * escaped (`<!--`), and double-escaped (`<!-- ... <script> ... </script> ... -->`) states.
  */
-function skipScriptContent(html: string, start: number): number {
+function skipScriptContent(html: string, start: number, allowCdata = false): number {
   const len = html.length
   let i = start
   let escaped = false
   let doubleEscaped = false
   while (i < len) {
+    if (allowCdata && html.startsWith('<![CDATA[', i)) {
+      const end = html.indexOf(']]>', i + 9)
+      if (end === -1)
+        return len
+      i = end + 3
+      continue
+    }
     if (!escaped && html.startsWith('<!--', i)) {
       escaped = true
       i += 4
@@ -1116,6 +1123,30 @@ function skipScriptContent(html: string, start: number): number {
         continue
       }
       const closeGt = html.indexOf('>', i + 8)
+      return closeGt === -1
+        ? len
+        : closeGt + 1
+    }
+    i++
+  }
+  return len
+}
+
+function skipRawElementContent(html: string, tagName: string, start: number, allowCdata = false): number {
+  const len = html.length
+  const closeToken = `</${tagName}`
+  const tokenLen = closeToken.length
+  let i = start
+  while (i < len) {
+    if (allowCdata && html.startsWith('<![CDATA[', i)) {
+      const end = html.indexOf(']]>', i + 9)
+      if (end === -1)
+        return len
+      i = end + 3
+      continue
+    }
+    if (html.slice(i, i + tokenLen).toLowerCase() === closeToken && isHtmlTagNameBoundary(html[i + tokenLen])) {
+      const closeGt = html.indexOf('>', i + tokenLen)
       return closeGt === -1
         ? len
         : closeGt + 1
@@ -1374,21 +1405,11 @@ export function extractRobotsMetaContents(html: string): string[] {
       continue
     }
     if (!isClosing && !isForeignSelfClosing && tagName === 'script') {
-      i = skipScriptContent(html, nextPos)
+      i = skipScriptContent(html, nextPos, foreignDepth > 0)
       continue
     }
     if (!isClosing && !isForeignSelfClosing && SKIP_RAW_HTML_ELEMENTS.has(tagName)) {
-      const closeRe = new RegExp(`</${tagName}(?:[\\t\\n\\f\\r />]|$)`, 'i')
-      const closeMatch = closeRe.exec(html.slice(nextPos))
-      if (!closeMatch) {
-        i = len
-      }
-      else {
-        const closeGt = html.indexOf('>', nextPos + closeMatch.index)
-        i = closeGt === -1
-          ? len
-          : closeGt + 1
-      }
+      i = skipRawElementContent(html, tagName, nextPos, foreignDepth > 0)
       continue
     }
     if (!isClosing && templateDepth === 0 && foreignDepth === 0 && tagName === 'meta') {
@@ -1550,6 +1571,25 @@ function parseRobotsHeaderFields(rule: string | readonly string[]): ParsedRobots
 }
 
 const STRICT_INTEGER_RE = /^-?\d+$/
+const BASIC_ISO_8601_RE = /^(\d{4})(\d{2})(\d{2})(?:T(\d{2})(\d{2})(\d{2})(?:\.(\d+))?(Z|[+-]\d{2}:?\d{2})?)?$/i
+
+function parseRobotsDate(value: string): number {
+  const basic = value.match(BASIC_ISO_8601_RE)
+  if (basic) {
+    const [, year, month, day, hour, minute, second, ms, tz] = basic
+    const datePart = `${year}-${month}-${day}`
+    if (!hour)
+      return Date.parse(datePart)
+    const tzPart = tz && /^[+-]\d{4}$/.test(tz)
+      ? `${tz.slice(0, 3)}:${tz.slice(3)}`
+      : (tz || '')
+    const msPart = ms
+      ? `.${ms}`
+      : ''
+    return Date.parse(`${datePart}T${hour}:${minute}:${second}${msPart}${tzPart}`)
+  }
+  return Date.parse(value)
+}
 
 function directiveParameterValue(body: string): string | undefined {
   const colon = body.indexOf(':')
@@ -1573,7 +1613,7 @@ function isValidParameterizedDirective(directive: ParsedRobotsDirective): boolea
   if (directive.name === 'max-image-preview')
     return Object.hasOwn(IMAGE_PREVIEW_STRICTNESS, val.toLowerCase())
   if (directive.name === 'unavailable_after')
-    return !Number.isNaN(Date.parse(val))
+    return !Number.isNaN(parseRobotsDate(val))
   return true
 }
 
@@ -1601,8 +1641,8 @@ function isStricterParameterizedDirective(incoming: ParsedRobotsDirective, exist
     return incomingRank !== undefined && existingRank !== undefined && incomingRank < existingRank
   }
   if (incoming.name === 'unavailable_after') {
-    const incomingTime = Date.parse(incomingVal)
-    const existingTime = Date.parse(existingVal)
+    const incomingTime = parseRobotsDate(incomingVal)
+    const existingTime = parseRobotsDate(existingVal)
     return !Number.isNaN(incomingTime) && !Number.isNaN(existingTime) && incomingTime < existingTime
   }
   return false
@@ -1697,6 +1737,40 @@ function mergeNoIndexDirectives(headerRule: string | readonly string[], metaDire
     ...unscoped,
     ...scoped,
   ])
+}
+
+function isPermissiveDefaultDirective(directive: ParsedRobotsDirective): boolean {
+  if (directive.crawler)
+    return false
+  if (directive.name === 'index' || directive.name === 'all' || directive.name === 'follow')
+    return true
+  const val = directiveParameterValue(directive.body)?.toLowerCase()
+  if (directive.name === 'max-snippet' || directive.name === 'max-video-preview')
+    return val === '-1'
+  if (directive.name === 'max-image-preview')
+    return val === 'large'
+  return false
+}
+
+/**
+ * Preserve explicit restrictions from a configured route rule when a page sets an unscoped `noindex` header.
+ * Permissive defaults (`index`, `follow`, `max-snippet:-1`, `max-video-preview:-1`, `max-image-preview:large`)
+ * are not carried over so an explicit `X-Robots-Tag: noindex` stays concise.
+ */
+export function mergeRobotsHeaderWithConfiguredRestrictions(
+  observedHeaders: string | readonly string[],
+  configuredRule: string,
+): string | undefined {
+  const restrictions = parseRobotsHeaderFields(configuredRule)
+    .filter(d => VALID_ROBOTS_TOKEN_RE.test(d.name) && isValidParameterizedDirective(d) && !isPermissiveDefaultDirective(d))
+  if (!restrictions.length)
+    return undefined
+  const observedDirectives = parseRobotsHeaderFields(observedHeaders)
+  const merged = mergeNoIndexDirectives(formatSerializedDirectives(restrictions), observedDirectives)
+  const normalizedObserved = formatSerializedDirectives(observedDirectives)
+  return merged && merged !== normalizedObserved
+    ? merged
+    : undefined
 }
 
 function isExplicitIndexRule(rule: string): boolean {

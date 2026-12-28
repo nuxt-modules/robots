@@ -793,19 +793,12 @@ import { defineNitroPlugin } from '#nuxtseo/nitro'
 import { useRuntimeConfigNuxtRobots } from ${JSON.stringify(resolve('./runtime/server/composables/useRuntimeConfigNuxtRobots'))}
 export default defineNitroPlugin((nitroApp) => {
   nitroApp.hooks.hook('response', (response, event) => {
-    const { contentSignalHeader, header, robotsDisabledValue } = useRuntimeConfigNuxtRobots(event)
+    const { contentSignalHeader } = useRuntimeConfigNuxtRobots(event)
     if (contentSignalHeader && !response.headers.has('content-signal'))
       response.headers.set('Content-Signal', contentSignalHeader)
-    if (!header)
-      return
-    if (response.status >= 400) {
-      response.headers.set('X-Robots-Tag', robotsDisabledValue)
-    }
-    else {
-      const rule = event.context.robots?.rule
-      if (rule)
-        response.headers.set('X-Robots-Tag', rule)
-    }
+    const rule = event.context.robots?.rule
+    if (rule && useRuntimeConfigNuxtRobots(event).header)
+      response.headers.set('X-Robots-Tag', rule)
   })
 })
 `,

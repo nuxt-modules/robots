@@ -8,5 +8,6 @@ export default defineNuxtConfig({
     '/locked': { robots: false },
     '/preserve-directives': { robots: 'index, nofollow, noimageindex' },
     '/override-header-noindex': { robots: 'index, nofollow' },
+    '/override-noindex-header': { robots: 'index, nofollow' },
   },
 })

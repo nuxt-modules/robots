@@ -39,6 +39,13 @@ describe('header and meta robots reconciliation', () => {
     expect(await response.text()).toContain('<meta name="robots" content="noindex">')
   })
 
+  it('preserves configured route restrictions when a page sets a noindex header and noindex meta', async () => {
+    const response = await fetch('/override-noindex-header')
+    expect(response.status).toBe(200)
+    expect(response.headers.get('x-robots-tag')).toBe('noindex, noarchive, nofollow')
+    expect(await response.text()).toContain('<meta name="robots" content="noindex">')
+  })
+
   it('updates X-Robots-Tag when useHead sets none', async () => {
     const response = await fetch('/head-none')
     expect(response.status).toBe(200)
@@ -75,51 +82,5 @@ describe('header and meta robots reconciliation', () => {
     expect(response.status).toBe(200)
     expect(response.headers.get('x-robots-tag')).toBe('noindex, noarchive')
     expect(await response.text()).toContain('<meta name="robots" content="noindex, noarchive">')
-  })
-
-  it('emits robotsDisabledValue on runtime 404 HTML responses', async () => {
-    const response = await fetch('/does-not-exist', {
-      headers: { Accept: 'text/html' },
-    })
-    expect(response.status).toBe(404)
-    expect(response.headers.get('x-robots-tag')).toBe('noindex, nofollow')
-    expect(await response.text()).toContain('<meta name="robots" content="noindex, nofollow">')
-  })
-
-  it('emits robotsDisabledValue on runtime 404 JSON responses', async () => {
-    const response = await fetch('/does-not-exist', {
-      headers: { Accept: 'application/json' },
-    })
-    expect(response.status).toBe(404)
-    expect(response.headers.get('x-robots-tag')).toBe('noindex, nofollow')
-  })
-
-  it('emits robotsDisabledValue on runtime 500 HTML error pages', async () => {
-    const response = await fetch('/throw-500', {
-      headers: { Accept: 'text/html' },
-    })
-    expect(response.status).toBe(500)
-    expect(response.headers.get('x-robots-tag')).toBe('noindex, nofollow')
-    expect(await response.text()).toContain('<meta name="robots" content="noindex, nofollow">')
-  })
-
-  it('emits robotsDisabledValue when a page sets a 404 response status', async () => {
-    const response = await fetch('/status-404')
-    expect(response.status).toBe(404)
-    expect(response.headers.get('x-robots-tag')).toBe('noindex, nofollow')
-    expect(await response.text()).toContain('<meta name="robots" content="noindex, nofollow">')
-  })
-
-  it('enforces robotsDisabledValue meta on a 404 page even when useSeoMeta sets index', async () => {
-    const response = await fetch('/status-404-override')
-    expect(response.status).toBe(404)
-    expect(response.headers.get('x-robots-tag')).toBe('noindex, nofollow')
-    expect(await response.text()).toContain('<meta name="robots" content="noindex, nofollow">')
-  })
-
-  it('emits robotsDisabledValue on 500 API error responses', async () => {
-    const response = await fetch('/api/boom')
-    expect(response.status).toBe(500)
-    expect(response.headers.get('x-robots-tag')).toBe('noindex, nofollow')
   })
 })

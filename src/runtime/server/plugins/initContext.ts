@@ -1,4 +1,4 @@
-import { createPatternMap, isUnscopedNoIndexRule, normalizeRobotsHeaderValue, reconcileRobotsHeaderWithMeta } from '@nuxtjs/robots/util'
+import { createPatternMap, isUnscopedNoIndexRule, mergeRobotsHeaderWithConfiguredRestrictions, normalizeRobotsHeaderValue, reconcileRobotsHeaderWithMeta } from '@nuxtjs/robots/util'
 import { getRouteRules } from 'nuxt/server'
 // @ts-expect-error Virtual server template registered by the module.
 import { ROBOTS_SSR_DEFAULT } from '#nuxt-robots/ssr-default.mjs'
@@ -16,10 +16,6 @@ function warnConflictOnce(key: string, message: string) {
   if (warnedConflicts.size < 500)
     warnedConflicts.add(key)
   logger.warn(message)
-}
-
-function getEventStatus(event: any): number {
-  return event?.res?.status ?? event?.node?.res?.statusCode ?? 200
 }
 
 function getEventRobotsHeaders(event: any): string[] {
@@ -85,19 +81,9 @@ export default defineNitroPlugin(async (nitroApp) => {
       }
     }
 
-    const { header, robotsDisabledValue: disabledValue } = useRuntimeConfigNuxtRobots(event)
+    const { header } = useRuntimeConfigNuxtRobots(event)
     if (!header)
       return
-
-    if (getEventStatus(event) >= 400) {
-      event.context.robots = {
-        ...event.context.robots,
-        rule: disabledValue,
-        indexable: false,
-      }
-      event.context._robotsHeaderUpdated = true
-      setEventRobotsHeader(event, disabledValue)
-    }
 
     const contextRule = event.context.robots?.rule
     const observedHeaders = getEventRobotsHeaders(event)
@@ -114,17 +100,40 @@ export default defineNitroPlugin(async (nitroApp) => {
     else if (hasObservedHeader) {
       const observedRule = observedHeaders.join(', ')
       const observedIsNoIndex = isUnscopedNoIndexRule(observedHeaders)
-      headerRule = (!observedIsNoIndex && contextRule && observedRule !== contextRule)
-        ? [
-            ...observedHeaders,
-            contextRule,
-          ]
-        : observedHeaders
-      if (observedRule !== contextRule) {
-        event.context.robots = {
-          ...event.context.robots,
-          rule: observedRule,
-          indexable: !observedIsNoIndex,
+      if (observedIsNoIndex && contextRule && observedRule !== contextRule) {
+        const merged = mergeRobotsHeaderWithConfiguredRestrictions(observedHeaders, contextRule)
+        if (merged) {
+          headerRule = merged
+          event.context.robots = {
+            ...event.context.robots,
+            rule: merged,
+            indexable: false,
+          }
+          event.context._robotsHeaderUpdated = true
+          setEventRobotsHeader(event, merged)
+        }
+        else {
+          headerRule = observedHeaders
+          event.context.robots = {
+            ...event.context.robots,
+            rule: observedRule,
+            indexable: false,
+          }
+        }
+      }
+      else {
+        headerRule = (!observedIsNoIndex && contextRule && observedRule !== contextRule)
+          ? [
+              ...observedHeaders,
+              contextRule,
+            ]
+          : observedHeaders
+        if (observedRule !== contextRule) {
+          event.context.robots = {
+            ...event.context.robots,
+            rule: observedRule,
+            indexable: !observedIsNoIndex,
+          }
         }
       }
     }
