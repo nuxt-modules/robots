@@ -1,11 +1,33 @@
-import { getResponseHeader, setHeader } from '#nuxtseo/h3'
+import { getResponseHeader, getResponseStatus, setHeader } from '#nuxtseo/h3'
 import { defineNitroPlugin } from '#nuxtseo/nitro'
 import { useRuntimeConfigNuxtRobots } from '../composables/useRuntimeConfigNuxtRobots'
 
+function setRobotsHeaderIfUnsent(event: any, value: string) {
+  if (!event?.node?.res?.headersSent)
+    setHeader(event, 'X-Robots-Tag', value)
+}
+
 export default defineNitroPlugin((nitro) => {
   nitro.hooks.hook('beforeResponse', (event) => {
-    const { contentSignalHeader } = useRuntimeConfigNuxtRobots(event)
+    const { contentSignalHeader, header, robotsDisabledValue } = useRuntimeConfigNuxtRobots(event)
     if (contentSignalHeader && getResponseHeader(event, 'content-signal') === undefined)
       setHeader(event, 'Content-Signal', contentSignalHeader)
+    if (header && getResponseStatus(event) >= 400)
+      setRobotsHeaderIfUnsent(event, robotsDisabledValue)
+  })
+  nitro.hooks.hook('error', (error, { event }) => {
+    if (!event)
+      return
+    const { header, robotsDisabledValue } = useRuntimeConfigNuxtRobots(event)
+    if (!header)
+      return
+    const errorStatus = (error as { statusCode?: number, status?: number })?.statusCode
+      ?? (error as { statusCode?: number, status?: number })?.status
+    const responseStatus = getResponseStatus(event)
+    const status = errorStatus ?? (responseStatus >= 400
+      ? responseStatus
+      : 500)
+    if (status >= 400)
+      setRobotsHeaderIfUnsent(event, robotsDisabledValue)
   })
 })
