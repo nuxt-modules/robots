@@ -1062,6 +1062,58 @@ export function isNoIndexRule(rule: string): boolean {
   return rule.split(',').some(part => ['noindex', 'none'].includes(part.trim()))
 }
 
+const PERMISSIVE_ERROR_DIRECTIVES = new Set(['index', 'all', 'follow'])
+
+function isPermissiveErrorDirective(token: string): boolean {
+  const lower = token.toLowerCase()
+  if (PERMISSIVE_ERROR_DIRECTIVES.has(lower))
+    return true
+  const colon = lower.indexOf(':')
+  if (colon === -1)
+    return false
+  const name = lower.slice(0, colon).trim()
+  const val = lower.slice(colon + 1).trim()
+  if (name === 'max-snippet' || name === 'max-video-preview')
+    return val === '-1'
+  if (name === 'max-image-preview')
+    return val === 'large'
+  return false
+}
+
+/**
+ * Combine `robotsDisabledValue` with non-conflicting crawler directives (such as `noai` or `noarchive`)
+ * from existing rules when enforcing noindex on error responses.
+ */
+export function mergeDisabledRobotsRule(disabledValue: string, existingRule?: string | readonly string[]): string {
+  const baseParts = disabledValue.split(',').map(p => p.trim()).filter(Boolean)
+  if (!existingRule)
+    return baseParts.join(', ')
+  const fields = Array.isArray(existingRule)
+    ? existingRule
+    : [existingRule]
+  const seen = new Set(baseParts.map(p => p.toLowerCase()))
+  const hasNone = seen.has('none')
+  const extras: string[] = []
+  for (const field of fields) {
+    for (const raw of field.split(',')) {
+      const token = raw.trim()
+      if (!token)
+        continue
+      const lower = token.toLowerCase()
+      if (isPermissiveErrorDirective(token) || seen.has(lower))
+        continue
+      if (hasNone && (lower === 'noindex' || lower === 'nofollow'))
+        continue
+      seen.add(lower)
+      extras.push(token)
+    }
+  }
+  return [
+    ...baseParts,
+    ...extras,
+  ].join(', ')
+}
+
 export function normaliseRobotsRouteRule(config: RobotsRouteRuleConfig | undefined | null) {
   if (!config)
     return undefined

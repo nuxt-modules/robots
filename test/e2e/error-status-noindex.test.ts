@@ -69,4 +69,30 @@ describe('runtime 4xx and 5xx error responses', () => {
     expect(response.status).toBe(500)
     expect(response.headers.get('x-robots-tag')).toBe('noindex, nofollow')
   })
+
+  it('does not add noindex when a handler captures an error and returns 200', async () => {
+    const response = await fetch('/api/recovered')
+    expect(response.status).toBe(200)
+    expect(response.headers.get('x-robots-tag')).toBeNull()
+  })
+
+  it('emits robotsDisabledValue when a handler returns a Web Response with status >= 400', async () => {
+    const response = await fetch('/api/web-404')
+    expect(response.status).toBe(404)
+    expect(response.headers.get('x-robots-tag')).toBe('noindex, nofollow')
+  })
+
+  it('enforces robotsDisabledValue meta on /api* pages that set status 404 and useRobotsRule(true)', async () => {
+    const response = await fetch('/apiary')
+    expect(response.status).toBe(404)
+    expect(response.headers.get('x-robots-tag')).toBe('noindex, nofollow')
+    expect(await response.text()).toContain('<meta name="robots" content="noindex, nofollow">')
+  })
+
+  it('preserves non-conflicting crawler directives like noai on 404 responses', async () => {
+    const response = await fetch('/noai-404')
+    expect(response.status).toBe(404)
+    expect(response.headers.get('x-robots-tag')).toBe('noindex, nofollow, noai')
+    expect(await response.text()).toContain('<meta name="robots" content="noindex, nofollow, noai">')
+  })
 })

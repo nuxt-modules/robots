@@ -789,6 +789,7 @@ export default defineNuxtModule<ModuleOptions>({
       nitro3: addServerTemplate({
         filename: `${nuxt.options.buildDir}/robots-header.mjs`,
         getContents: () => `
+import { mergeDisabledRobotsRule } from '@nuxtjs/robots/util'
 import { defineNitroPlugin } from '#nuxtseo/nitro'
 import { useRuntimeConfigNuxtRobots } from ${JSON.stringify(resolve('./runtime/server/composables/useRuntimeConfigNuxtRobots'))}
 export default defineNitroPlugin((nitroApp) => {
@@ -799,7 +800,11 @@ export default defineNitroPlugin((nitroApp) => {
     if (!header)
       return
     if (response.status >= 400) {
-      response.headers.set('X-Robots-Tag', robotsDisabledValue)
+      const existing = [
+        response.headers.get('x-robots-tag'),
+        event.context.robots?.rule,
+      ].filter(Boolean)
+      response.headers.set('X-Robots-Tag', mergeDisabledRobotsRule(robotsDisabledValue, existing))
     }
     else {
       const rule = event.context.robots?.rule
