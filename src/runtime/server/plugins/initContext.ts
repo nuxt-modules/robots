@@ -9,6 +9,8 @@ import { resolveRobotsTxtContext } from '../util'
 
 const PRERENDER_NO_SSR_ROUTES = new Set(['/index.html', '/200.html', '/404.html'])
 const warnedConflicts = new Set<string>()
+const FAST_META_ROBOTS_RE = /<meta\b/i
+const FAST_DIRECTIVE_RE = /\b(?:no(?:index|ne)|index|all)\b/i
 
 function warnConflictOnce(key: string, message: string) {
   if (warnedConflicts.has(key))
@@ -19,6 +21,9 @@ function warnConflictOnce(key: string, message: string) {
 }
 
 function getEventRobotsHeaders(event: any): string[] {
+  const tracked = event?.context?._robotsHeaderValues
+  if (Array.isArray(tracked) && tracked.length)
+    return tracked
   if (event?.node?.res && typeof event.node.res.getHeader === 'function') {
     const value = event.node.res.getHeader('x-robots-tag')
     if (Array.isArray(value)) {
@@ -40,14 +45,21 @@ function getEventRobotsHeaders(event: any): string[] {
   return []
 }
 
-function setEventRobotsHeader(event: any, value: string) {
-  const headerValue = normalizeRobotsHeaderValue(value)
-  if (!headerValue)
+function setEventRobotsHeaders(event: any, values: readonly string[]) {
+  const normalized = values.map(normalizeRobotsHeaderValue).filter(Boolean)
+  if (!normalized.length)
     return
-  if (event?.res?.headers && typeof event.res.headers.set === 'function')
-    event.res.headers.set('X-Robots-Tag', headerValue)
-  if (event?.node?.res && !event.node.res.headersSent)
-    event.node.res.setHeader('X-Robots-Tag', headerValue)
+  event.context._robotsHeaderValues = normalized
+  if (event?.res?.headers && typeof event.res.headers.delete === 'function' && typeof event.res.headers.append === 'function') {
+    event.res.headers.delete('X-Robots-Tag')
+    for (const value of normalized)
+      event.res.headers.append('X-Robots-Tag', value)
+  }
+  if (event?.node?.res && !event.node.res.headersSent) {
+    event.node.res.setHeader('X-Robots-Tag', normalized.length === 1
+      ? normalized[0]!
+      : normalized)
+  }
 }
 
 // we need to init our state using a nitro plugin so the user doesn't throttle the resolve context hook
@@ -95,7 +107,7 @@ export default defineNitroPlugin(async (nitroApp) => {
     let headerRule: string | readonly string[] | undefined
     if (keepConfiguredNoIndex) {
       headerRule = contextRule
-      setEventRobotsHeader(event, contextRule!)
+      setEventRobotsHeaders(event, [contextRule!])
     }
     else if (hasObservedHeader) {
       const observedRule = observedHeaders.join(', ')
@@ -106,11 +118,11 @@ export default defineNitroPlugin(async (nitroApp) => {
           headerRule = merged
           event.context.robots = {
             ...event.context.robots,
-            rule: merged,
+            rule: merged.join(', '),
             indexable: false,
           }
           event.context._robotsHeaderUpdated = true
-          setEventRobotsHeader(event, merged)
+          setEventRobotsHeaders(event, merged)
         }
         else {
           headerRule = observedHeaders
@@ -143,7 +155,17 @@ export default defineNitroPlugin(async (nitroApp) => {
     if (!headerRule)
       return
 
-    const reconciliation = reconcileRobotsHeaderWithMeta(headerRule, ctx.head.join(''))
+    // Prefer structured `<meta name="robots">` values captured from Unhead `tags:afterResolve`.
+    // Fall back to a fast-path head scan only when Unhead tags were not captured.
+    let metaInput: string | readonly string[] | undefined = event.context._robotsMetaContents
+    if (!metaInput) {
+      const headHtml = ctx.head.join('')
+      if (!FAST_META_ROBOTS_RE.test(headHtml) || !FAST_DIRECTIVE_RE.test(headHtml))
+        return
+      metaInput = headHtml
+    }
+
+    const reconciliation = reconcileRobotsHeaderWithMeta(headerRule, metaInput)
     const path = event.path || (event as { url?: URL }).url?.pathname || '/'
     if (reconciliation._tag === 'TightenHeader') {
       event.context.robots = {
@@ -152,7 +174,7 @@ export default defineNitroPlugin(async (nitroApp) => {
         indexable: false,
       }
       event.context._robotsHeaderUpdated = true
-      setEventRobotsHeader(event, reconciliation.nextHeaderRule)
+      setEventRobotsHeaders(event, reconciliation.nextHeaderValues)
       if (import.meta.dev) {
         warnConflictOnce(
           `tighten:${path}:${reconciliation.nextHeaderRule}`,

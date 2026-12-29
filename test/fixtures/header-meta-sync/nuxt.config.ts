@@ -9,5 +9,6 @@ export default defineNuxtConfig({
     '/preserve-directives': { robots: 'index, nofollow, noimageindex' },
     '/override-header-noindex': { robots: 'index, nofollow' },
     '/override-noindex-header': { robots: 'index, nofollow' },
+    '/scoped-header-noindex': { robots: 'googlebot: noarchive' },
   },
 })

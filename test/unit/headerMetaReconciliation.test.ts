@@ -31,238 +31,215 @@ describe('reconcileRobotsHeaderWithMeta', () => {
   it.each([
     [
       ENABLED_RULE,
-      '<meta name="robots" content="noindex">',
+      ['noindex'],
       'noindex',
-      'noindex, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1',
+      ['noindex'],
     ],
     [
       ENABLED_RULE,
-      '<meta name="robots" content="noindex, nofollow">',
+      ['noindex, follow'],
+      'noindex, follow',
+      ['noindex, follow'],
+    ],
+    [
+      ENABLED_RULE,
+      ['noindex, nofollow'],
       'noindex, nofollow',
-      'noindex, nofollow, max-image-preview:large, max-snippet:-1, max-video-preview:-1',
+      ['noindex, nofollow'],
     ],
     [
-      'index, follow',
-      '<meta name="robots" content="none">',
+      ENABLED_RULE,
+      ['none'],
       'none',
-      'none',
+      ['none'],
     ],
     [
       'index, nofollow, noimageindex',
-      '<meta name="robots" content="noindex">',
+      ['noindex'],
       'noindex',
-      'noindex, nofollow, noimageindex',
+      ['noindex, nofollow, noimageindex'],
     ],
     [
       'index, nofollow, noimageindex',
-      '<meta name="robots" content="none">',
+      ['none'],
       'none',
-      'none, noimageindex',
+      ['none, noimageindex'],
     ],
     [
       'index, follow, max-snippet:-1',
-      '<meta name="robots" content="noindex, max-snippet:0">',
+      ['noindex, max-snippet:0'],
       'noindex, max-snippet:0',
-      'noindex, max-snippet:0, follow',
+      ['noindex, max-snippet:0'],
     ],
     [
       'index, follow',
-      '<meta name="robots" content="NOINDEX, FOLLOW">',
+      ['NOINDEX, FOLLOW'],
       'NOINDEX, FOLLOW',
-      'NOINDEX, FOLLOW',
+      ['NOINDEX, FOLLOW'],
+    ],
+    [
+      'index, follow',
+      ['index, follow', 'noindex'],
+      'noindex, follow',
+      ['noindex, follow'],
+    ],
+    [
+      'index, follow',
+      ['noindex,\u202Fnofollow'],
+      'noindex, nofollow',
+      ['noindex, nofollow'],
+    ],
+    [
+      'googlebot: nofollow, googlebot: noimageindex',
+      ['noindex'],
+      'noindex',
+      ['noindex', 'googlebot: nofollow, noimageindex'],
+    ],
+    [
+      'otherbot: nofollow, noimageindex, googlebot: nofollow, noimageindex',
+      ['noindex'],
+      'noindex',
+      ['noindex', 'otherbot: nofollow, noimageindex', 'googlebot: nofollow, noimageindex'],
+    ],
+    [
+      'googlebot: nofollow, otherbot: noimageindex, googlebot: nofollow, max-snippet:0',
+      ['noindex'],
+      'noindex',
+      ['noindex', 'googlebot: nofollow, max-snippet:0', 'otherbot: noimageindex'],
+    ],
+    [
+      'googlebot: unavailable_after: Wed, 25 Jun 2031 15:00:00 GMT, noimageindex',
+      ['noindex'],
+      'noindex',
+      ['noindex', 'googlebot: unavailable_after: Wed, 25 Jun 2031 15:00:00 GMT, noimageindex'],
+    ],
+    [
+      'index, follow',
+      ['noindex, no\u200Bfollow'],
+      'noindex',
+      ['noindex'],
+    ],
+    [
+      ['googlebot: nofollow', 'noimageindex'],
+      ['noindex'],
+      'noindex',
+      ['noindex, noimageindex', 'googlebot: nofollow'],
+    ],
+    [
+      'index, max-snippet:0, max-image-preview:standard, max-video-preview:5',
+      ['noindex, max-snippet:-1, max-image-preview:large, max-video-preview:-1'],
+      'noindex, max-snippet:-1, max-image-preview:large, max-video-preview:-1',
+      ['noindex, max-snippet:0, max-image-preview:standard, max-video-preview:5'],
+    ],
+    [
+      'index, max-snippet:0, max-image-preview:standard, max-video-preview:5',
+      ['noindex, max-snippet:bogus, max-image-preview:bogus, max-video-preview:bogus'],
+      'noindex',
+      ['noindex, max-snippet:0, max-image-preview:standard, max-video-preview:5'],
+    ],
+    [
+      'index, unavailable_after: 2031-06-25',
+      ['noindex, unavailable_after: bogus'],
+      'noindex',
+      ['noindex, unavailable_after: 2031-06-25'],
+    ],
+    [
+      'index, unavailable_after: 20310625T150000Z',
+      ['noindex'],
+      'noindex',
+      ['noindex, unavailable_after: 20310625T150000Z'],
+    ],
+    [
+      'index, unavailable_after: 20310625T150000Z',
+      ['noindex, unavailable_after: 20310625T120000Z'],
+      'noindex, unavailable_after: 20310625T120000Z',
+      ['noindex, unavailable_after: 20310625T120000Z'],
+    ],
+    [
+      'googlebot: nofollow, noindex',
+      ['noindex'],
+      'noindex',
+      ['noindex', 'googlebot: nofollow, noindex'],
+    ],
+    [
+      'index, follow',
+      ['noindex', 'none'],
+      'none',
+      ['none'],
+    ],
+    [
+      ['index, noarchive', 'index, nofollow'],
+      ['noindex'],
+      'noindex',
+      ['noindex, noarchive, nofollow'],
+    ],
+    [
+      ['index, follow', 'index, nofollow'],
+      ['noindex'],
+      'noindex',
+      ['noindex, nofollow'],
+    ],
+    [
+      'index, unavailable_after: Wed, 25 Jun 2031 15:00:00 GMT',
+      ['noindex'],
+      'noindex',
+      ['noindex, unavailable_after: Wed, 25 Jun 2031 15:00:00 GMT'],
+    ],
+    [
+      'index, follow',
+      '<meta name="robots" content="noindex">',
+      'noindex',
+      ['noindex'],
     ],
     [
       'index, follow',
       '<meta content=\'noindex\' name=\'robots\'>',
       'noindex',
-      'noindex, follow',
+      ['noindex'],
     ],
-    [
-      'index, follow',
-      '<meta name="robots" content="index, follow"><meta name="robots" content="noindex">',
-      'noindex, follow',
-      'noindex, follow',
-    ],
-    [
-      'index, follow',
-      '<meta name="robots" content="noindex,\u202Fnofollow">',
-      'noindex, nofollow',
-      'noindex, nofollow',
-    ],
-    [
-      'googlebot: nofollow, googlebot: noimageindex',
-      '<meta name="robots" content="noindex">',
-      'noindex',
-      'noindex, googlebot: nofollow, noimageindex',
-    ],
-    [
-      'otherbot: nofollow, noimageindex, googlebot: nofollow, noimageindex',
-      '<meta name="robots" content="noindex">',
-      'noindex',
-      'noindex, otherbot: nofollow, noimageindex, googlebot: nofollow, noimageindex',
-    ],
-    [
-      'googlebot: nofollow, otherbot: noimageindex, googlebot: nofollow, max-snippet:0',
-      '<meta name="robots" content="noindex">',
-      'noindex',
-      'noindex, googlebot: nofollow, otherbot: noimageindex, googlebot: max-snippet:0',
-    ],
-    [
-      'googlebot: unavailable_after: Wed, 25 Jun 2031 15:00:00 GMT, noimageindex',
-      '<meta name="robots" content="noindex">',
-      'noindex',
-      'noindex, googlebot: unavailable_after: Wed, 25 Jun 2031 15:00:00 GMT, noimageindex',
-    ],
-    [
-      'index, follow',
-      '<meta name="robots" content="noindex, no\u200Bfollow">',
-      'noindex',
-      'noindex, follow',
-    ],
-    [
-      ['googlebot: nofollow', 'noimageindex'],
-      '<meta name="robots" content="noindex">',
-      'noindex',
-      'noindex, noimageindex, googlebot: nofollow',
-    ],
-    [
-      'index, max-snippet:0, max-image-preview:standard, max-video-preview:5',
-      '<meta name="robots" content="noindex, max-snippet:-1, max-image-preview:large, max-video-preview:-1">',
-      'noindex, max-snippet:-1, max-image-preview:large, max-video-preview:-1',
-      'noindex, max-snippet:0, max-image-preview:standard, max-video-preview:5',
-    ],
-    [
-      'index, max-snippet:0, max-image-preview:standard, max-video-preview:5',
-      '<meta name="robots" content="noindex, max-snippet:bogus, max-image-preview:bogus, max-video-preview:bogus">',
-      'noindex',
-      'noindex, max-snippet:0, max-image-preview:standard, max-video-preview:5',
-    ],
-    [
-      'index, unavailable_after: 2031-06-25',
-      '<meta name="robots" content="noindex, unavailable_after: bogus">',
-      'noindex',
-      'noindex, unavailable_after: 2031-06-25',
-    ],
-    [
-      'index, unavailable_after: 20310625T150000Z',
-      '<meta name="robots" content="noindex">',
-      'noindex',
-      'noindex, unavailable_after: 20310625T150000Z',
-    ],
-    [
-      'index, unavailable_after: 20310625T150000Z',
-      '<meta name="robots" content="noindex, unavailable_after: 20310625T120000Z">',
-      'noindex, unavailable_after: 20310625T120000Z',
-      'noindex, unavailable_after: 20310625T120000Z',
-    ],
-    [
-      'googlebot: nofollow, noindex',
-      '<meta name="robots" content="noindex">',
-      'noindex',
-      'noindex, googlebot: nofollow, noindex',
-    ],
-    [
-      'index, follow',
-      '<meta name="robots" content="noindex"><meta name="robots" content="none">',
-      'none',
-      'none',
-    ],
-    [
-      'index, follow',
-      '<template><svg><title /></svg></template><meta name=robots content=noindex>',
-      'noindex',
-      'noindex, follow',
-    ],
-    [
-      'index, follow',
-      '<template><svg><![CDATA[<script>]]></svg></template><meta name=robots content=noindex>',
-      'noindex',
-      'noindex, follow',
-    ],
-    [
-      'index, follow',
-      '<template><svg><script><![CDATA[const text = "</script><svg>";]]></script></svg></template><meta name=robots content=noindex>',
-      'noindex',
-      'noindex, follow',
-    ],
-    [
-      'index, follow',
-      '<template><svg><style><![CDATA[/* </style><svg> */]]></style></svg></template><meta name=robots content=noindex>',
-      'noindex',
-      'noindex, follow',
-    ],
-    [
-      ['index, noarchive', 'index, nofollow'],
-      '<meta name="robots" content="noindex">',
-      'noindex',
-      'noindex, noarchive, nofollow',
-    ],
-    [
-      ['index, follow', 'index, nofollow'],
-      '<meta name="robots" content="noindex">',
-      'noindex',
-      'noindex, nofollow',
-    ],
-    [
-      'index, follow',
-      '<meta name="robots" content="no&#105;ndex">',
-      'noindex',
-      'noindex, follow',
-    ],
-    [
-      'index, follow',
-      '<meta name="&#114;obots" content="&#x6e;oindex&comma; nofollow">',
-      'noindex, nofollow',
-      'noindex, nofollow',
-    ],
-    [
-      'index, follow',
-      '<meta name="robots" content="noindex&NonBreakingSpace;">',
-      'noindex',
-      'noindex, follow',
-    ],
-    [
-      'index, follow',
-      '<meta name="robots" content="noindex&Tab;">',
-      'noindex',
-      'noindex, follow',
-    ],
-    [
-      'index, follow',
-      '<meta name="robots" content="noindex&NewLine;">',
-      'noindex',
-      'noindex, follow',
-    ],
-    [
-      'index, unavailable_after: Wed, 25 Jun 2031 15:00:00 GMT',
-      '<meta name="robots" content="noindex">',
-      'noindex',
-      'noindex, unavailable_after: Wed, 25 Jun 2031 15:00:00 GMT',
-    ],
-  ])('tightens %j with %s', (headerRule, headHtml, expectedMetaRule, expectedNextHeader) => {
-    const result = reconcileRobotsHeaderWithMeta(headerRule, headHtml)
+  ])('tightens %j with %j', (headerRule, metaInput, expectedMetaRule, expectedHeaderValues) => {
+    const result = reconcileRobotsHeaderWithMeta(headerRule, metaInput)
     expect(result).toEqual({
       _tag: 'TightenHeader',
       headerRule: Array.isArray(headerRule)
         ? headerRule.join(', ')
         : headerRule,
       metaRule: expectedMetaRule,
-      nextHeaderRule: expectedNextHeader,
+      nextHeaderRule: expectedHeaderValues.join(', '),
+      nextHeaderValues: expectedHeaderValues,
     })
     if (result._tag === 'TightenHeader') {
       const headers = new Headers()
-      headers.set('X-Robots-Tag', result.nextHeaderRule)
-      expect(headers.get('x-robots-tag')).toBe(expectedNextHeader)
+      for (const value of result.nextHeaderValues)
+        headers.append('X-Robots-Tag', value)
+      expect(headers.get('x-robots-tag')).toBe(expectedHeaderValues.join(', '))
     }
   })
 
   it.each([
+    [
+      DISABLED_RULE,
+      ['index, follow'],
+      'index, follow',
+    ],
+    [
+      'noindex',
+      ['index'],
+      'index',
+    ],
+    [
+      'none',
+      ['all'],
+      'all',
+    ],
+    [
+      DISABLED_RULE,
+      ['INDEX, FOLLOW'],
+      'INDEX, FOLLOW',
+    ],
     [DISABLED_RULE, '<meta name="robots" content="index, follow">', 'index, follow'],
-    ['noindex', '<meta name="robots" content="index">', 'index'],
-    ['none', '<meta name="robots" content="all">', 'all'],
-    [DISABLED_RULE, '<meta name="robots" content="INDEX, FOLLOW">', 'INDEX, FOLLOW'],
-  ])('keeps non-indexable header %j when rendered HTML has %s', (headerRule, headHtml, expectedMetaRule) => {
-    expect(reconcileRobotsHeaderWithMeta(headerRule, headHtml)).toEqual({
+  ])('keeps non-indexable header %j when meta has %j', (headerRule, metaInput, expectedMetaRule) => {
+    expect(reconcileRobotsHeaderWithMeta(headerRule, metaInput)).toEqual({
       _tag: 'KeepNoIndexHeader',
       headerRule,
       metaRule: expectedMetaRule,
@@ -270,48 +247,41 @@ describe('reconcileRobotsHeaderWithMeta', () => {
   })
 
   it.each([
-    [ENABLED_RULE, '<meta name="robots" content="index, follow">'],
-    [ENABLED_RULE, '<meta name="robots" content="no\u200Bindex">'],
-    [ENABLED_RULE, '<meta name="robots" content="no&#8203;index">'],
-    [ENABLED_RULE, '<meta name="robots" content="noindex&TAB;">'],
-    [ENABLED_RULE, '<meta name="robots" content="noindex&newline;">'],
-    [ENABLED_RULE, '<meta name="robots" data-production-content="noindex" content="index, follow">'],
-    [ENABLED_RULE, '<meta data-name="robots" content="noindex">'],
+    [
+      ENABLED_RULE,
+      ['index, follow'],
+    ],
+    [
+      ENABLED_RULE,
+      ['no\u200Bindex'],
+    ],
+    [ENABLED_RULE, []],
     [ENABLED_RULE, '<meta name="googlebot" content="noindex">'],
     [ENABLED_RULE, '<meta name="description" content="noindex">'],
     [ENABLED_RULE, '<!-- <meta name="robots" content="noindex"> -->'],
     [ENABLED_RULE, '<script>const tag = \'<meta name="robots" content="noindex">\'</script>'],
-    [ENABLED_RULE, '<script><!-- <script></script><meta name="robots" content="noindex"> --></script>'],
-    [ENABLED_RULE, '<script><!-- <script></script\u00A0></script><meta name=robots content=noindex> --></script>'],
-    [ENABLED_RULE, '<script type="application/ld+json">{"example":"<meta name=\\"robots\\" content=\\"noindex\\">"}</script>'],
-    [ENABLED_RULE, '<script type=application/json data-path=/docs/>{"example":"<meta name=\'robots\' content=\'noindex\'>"}</script>'],
-    [ENABLED_RULE, '<script />{"example":"<meta name=\'robots\' content=\'noindex\'>"}</script>'],
     [ENABLED_RULE, '<style>/* <meta name="robots" content="noindex"> */</style>'],
-    [ENABLED_RULE, '<style data-path=/docs/>/* <meta name="robots" content="noindex"> */</style>'],
-    [ENABLED_RULE, '<title><meta name="robots" content="noindex"></title>'],
-    [ENABLED_RULE, '<noscript><meta name="robots" content="noindex"></noscript>'],
-    [ENABLED_RULE, '<noscript data-path=/docs/><meta name="robots" content="noindex"></noscript>'],
     [ENABLED_RULE, '<template><meta name="robots" content="noindex"></template>'],
-    [ENABLED_RULE, '<template data-path=/docs/><meta name="robots" content="noindex"></template>'],
-    [ENABLED_RULE, '<template><template></template><meta name="robots" content="noindex"></template>'],
-    [ENABLED_RULE, '<link rel="canonical" data-example=\'<meta name="robots" content="noindex">\'>'],
     [ENABLED_RULE, ''],
-    [DISABLED_RULE, '<meta name="robots" content="noindex, nofollow">'],
-    [DISABLED_RULE, '<meta name="robots" content="noindex">'],
-    [DISABLED_RULE, '<meta name="robots" content="noai">'],
-    [DISABLED_RULE, '<meta name="robots" content="index"><meta name="robots" content="noindex">'],
-  ])('treats header %j and HTML %s as aligned', (headerRule, headHtml) => {
-    expect(reconcileRobotsHeaderWithMeta(headerRule, headHtml)).toEqual({
+    [
+      DISABLED_RULE,
+      ['noindex, nofollow'],
+    ],
+    [
+      DISABLED_RULE,
+      ['noindex'],
+    ],
+    [
+      DISABLED_RULE,
+      ['noai'],
+    ],
+    [
+      DISABLED_RULE,
+      ['index', 'noindex'],
+    ],
+  ])('treats header %j and meta %j as aligned', (headerRule, metaInput) => {
+    expect(reconcileRobotsHeaderWithMeta(headerRule, metaInput)).toEqual({
       _tag: 'Aligned',
-    })
-  })
-
-  it('accepts pre-resolved meta directive arrays directly', () => {
-    expect(reconcileRobotsHeaderWithMeta('index, follow', ['noindex'])).toEqual({
-      _tag: 'TightenHeader',
-      headerRule: 'index, follow',
-      metaRule: 'noindex',
-      nextHeaderRule: 'noindex, follow',
     })
   })
 
@@ -320,9 +290,10 @@ describe('reconcileRobotsHeaderWithMeta', () => {
   })
 
   it('preserves explicit route restrictions when a page sets an unscoped noindex header', () => {
-    expect(mergeRobotsHeaderWithConfiguredRestrictions('noindex, noarchive', 'index, nofollow')).toBe('noindex, noarchive, nofollow')
-    expect(mergeRobotsHeaderWithConfiguredRestrictions('noindex, follow', 'index, nofollow')).toBe('noindex, nofollow')
-    expect(mergeRobotsHeaderWithConfiguredRestrictions('noindex, max-snippet:50', 'index, max-snippet:0')).toBe('noindex, max-snippet:0')
+    expect(mergeRobotsHeaderWithConfiguredRestrictions('noindex, noarchive', 'index, nofollow')).toEqual(['noindex, noarchive, nofollow'])
+    expect(mergeRobotsHeaderWithConfiguredRestrictions('noindex, follow', 'index, nofollow')).toEqual(['noindex, nofollow'])
+    expect(mergeRobotsHeaderWithConfiguredRestrictions('noindex, max-snippet:50', 'index, max-snippet:0')).toEqual(['noindex, max-snippet:0'])
+    expect(mergeRobotsHeaderWithConfiguredRestrictions('noindex', 'googlebot: noarchive')).toEqual(['noindex', 'googlebot: noarchive'])
     expect(mergeRobotsHeaderWithConfiguredRestrictions('noindex', ENABLED_RULE)).toBeUndefined()
     expect(mergeRobotsHeaderWithConfiguredRestrictions('none', 'index, nofollow')).toBeUndefined()
   })

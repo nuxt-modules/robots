@@ -59,10 +59,10 @@ try {
   assert.equal(debugPath.indexable, false)
   const debug = await fetch(`${origin}/__robots__/debug.json`).then(response => response.json())
   assert.match(debug.robotsTxt, /User-agent: \*/)
-  // Meta noindex tightens an indexable X-Robots-Tag on Nitro 3.
+  // Meta noindex tightens an indexable X-Robots-Tag on Nitro 3 and strips permissive defaults.
   const metaNoindex = await fetch(`${origin}/?meta=noindex`)
   assert.equal(metaNoindex.status, 200)
-  assert.equal(metaNoindex.headers.get('x-robots-tag'), 'noindex, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1')
+  assert.equal(metaNoindex.headers.get('x-robots-tag'), 'noindex')
   assert.match(await metaNoindex.text(), /<meta name="robots" content="noindex"/)
   // Explicit matching header + meta on an SSR page is preserved on Nitro 3.
   const headerAndMeta = await fetch(`${origin}/?meta=header-and-meta-noindex`)
