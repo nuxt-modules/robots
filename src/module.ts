@@ -796,9 +796,17 @@ export default defineNitroPlugin((nitroApp) => {
     const { contentSignalHeader } = useRuntimeConfigNuxtRobots(event)
     if (contentSignalHeader && !response.headers.has('content-signal'))
       response.headers.set('Content-Signal', contentSignalHeader)
-    const rule = event.context.robots?.rule
-    if (rule && useRuntimeConfigNuxtRobots(event).header)
-      response.headers.set('X-Robots-Tag', rule)
+    const headerValues = event.context._robotsHeaderValues
+    if (headerValues?.length && useRuntimeConfigNuxtRobots(event).header) {
+      response.headers.delete('X-Robots-Tag')
+      for (const value of headerValues)
+        response.headers.append('X-Robots-Tag', value)
+    }
+    else {
+      const rule = event.context.robots?.rule
+      if (rule && useRuntimeConfigNuxtRobots(event).header)
+        response.headers.set('X-Robots-Tag', rule)
+    }
   })
 })
 `,
