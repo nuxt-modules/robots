@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { isNoIndexRule, isPermanentErrorStatus, mergeDisabledRobotsRule } from '../../src/util'
+import { isPermanentErrorStatus, isUnscopedNoIndexRule, mergeDisabledRobotsRule } from '../../src/util'
 
 describe('isPermanentErrorStatus', () => {
   it.each([
@@ -36,12 +36,18 @@ describe('mergeDisabledRobotsRule', () => {
       ['index, noai', 'max-snippet:0'],
       'noindex, nofollow, noai, max-snippet:0',
     ],
+    [
+      'noindex, nofollow',
+      ['googlebot: nosnippet', 'noimageindex'],
+      'noindex, nofollow, noimageindex, googlebot: nosnippet',
+    ],
   ])('merges %j with %j into %j', (disabledValue, existingRule, expected) => {
     expect(mergeDisabledRobotsRule(disabledValue, existingRule)).toBe(expected)
   })
 
-  it('detects noindex across string and header array inputs', () => {
-    expect(isNoIndexRule(['index, follow', 'noindex'])).toBe(true)
-    expect(isNoIndexRule(['index, follow'])).toBe(false)
+  it('detects unscoped noindex across string and header array inputs', () => {
+    expect(isUnscopedNoIndexRule(['index, follow', 'noindex'])).toBe(true)
+    expect(isUnscopedNoIndexRule(['index, follow'])).toBe(false)
+    expect(isUnscopedNoIndexRule('googlebot: noindex')).toBe(false)
   })
 })

@@ -1142,10 +1142,17 @@ function parseErrorDirectiveEntries(rule: string | readonly string[]): Array<{ c
 }
 
 /**
- * Whether a robots rule (or array of header values), such as `noindex, nofollow`, stops a search engine from indexing.
+ * Whether a robots rule, such as `noindex, nofollow`, stops a search engine from indexing.
  */
-export function isNoIndexRule(rule: string | readonly string[]): boolean {
-  return parseErrorDirectiveEntries(rule).some(entry => entry.name === 'noindex' || entry.name === 'none')
+export function isNoIndexRule(rule: string): boolean {
+  return rule.split(',').some(part => ['noindex', 'none'].includes(part.trim()))
+}
+
+/**
+ * Whether a robots rule (or array of header values) stops all search engines from indexing.
+ */
+export function isUnscopedNoIndexRule(rule: string | readonly string[]): boolean {
+  return parseErrorDirectiveEntries(rule).some(entry => !entry.crawler && (entry.name === 'noindex' || entry.name === 'none'))
 }
 
 function isPermissiveErrorDirective(name: string, body: string): boolean {
@@ -1175,7 +1182,8 @@ export function mergeDisabledRobotsRule(disabledValue: string, existingRule?: st
     return baseParts.join(', ')
   const seen = new Set(baseEntries.map(e => `${e.crawler}:${e.body.toLowerCase()}`))
   const hasNone = baseEntries.some(e => !e.crawler && e.name === 'none')
-  const extras: Array<{ crawler: string, crawlerRaw: string, body: string }> = []
+  const unscopedExtras: string[] = []
+  const scopedExtras = new Map<string, { raw: string, items: string[] }>()
   for (const entry of parseErrorDirectiveEntries(existingRule)) {
     if (isPermissiveErrorDirective(entry.name, entry.body))
       continue
@@ -1185,21 +1193,24 @@ export function mergeDisabledRobotsRule(disabledValue: string, existingRule?: st
     if (seen.has(key))
       continue
     seen.add(key)
-    extras.push(entry)
-  }
-  const output = [...baseParts]
-  let emittedCrawler = ''
-  for (const entry of extras) {
-    if (entry.crawler !== emittedCrawler) {
-      emittedCrawler = entry.crawler
-      output.push(entry.crawler
-        ? `${entry.crawlerRaw}: ${entry.body}`
-        : entry.body)
+    if (!entry.crawler) {
+      unscopedExtras.push(entry.body)
     }
     else {
-      output.push(entry.body)
+      let group = scopedExtras.get(entry.crawler)
+      if (!group) {
+        group = { raw: entry.crawlerRaw, items: [] }
+        scopedExtras.set(entry.crawler, group)
+      }
+      group.items.push(entry.body)
     }
   }
+  const output = [
+    ...baseParts,
+    ...unscopedExtras,
+  ]
+  for (const { raw, items } of scopedExtras.values())
+    output.push(`${raw}: ${items.join(', ')}`)
   return output.join(', ')
 }
 

@@ -1,4 +1,4 @@
-import { isNoIndexRule, isPermanentErrorStatus, mergeDisabledRobotsRule } from '@nuxtjs/robots/util'
+import { isPermanentErrorStatus, isUnscopedNoIndexRule, mergeDisabledRobotsRule } from '@nuxtjs/robots/util'
 import { getResponseHeader, getResponseStatus, setHeader } from '#nuxtseo/h3'
 import { defineNitroPlugin } from '#nuxtseo/nitro'
 import { useRuntimeConfigNuxtRobots } from '../composables/useRuntimeConfigNuxtRobots'
@@ -100,7 +100,7 @@ function resolveErrorRobotsAction(
       value: mergeDisabledRobotsRule(robotsDisabledValue, existing),
     }
   }
-  const alreadyNonIndexable = event?.context?.robots?.indexable === false || isNoIndexRule(existing)
+  const alreadyNonIndexable = event?.context?.robots?.indexable === false || isUnscopedNoIndexRule(existing)
   return alreadyNonIndexable
     ? { _tag: 'noop' }
     : { _tag: 'strip' }

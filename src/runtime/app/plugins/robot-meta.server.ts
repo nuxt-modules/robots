@@ -1,5 +1,5 @@
 import type { NuxtRobotsRuntimeConfig } from '../../types'
-import { isNoIndexRule, isPermanentErrorStatus, mergeDisabledRobotsRule } from '@nuxtjs/robots/util'
+import { isPermanentErrorStatus, isUnscopedNoIndexRule, mergeDisabledRobotsRule } from '@nuxtjs/robots/util'
 import { defineNuxtPlugin, useHead, useRequestEvent, useRuntimeConfig } from 'nuxt/app'
 
 function getExistingEventHeader(event: any): string[] {
@@ -59,11 +59,11 @@ export default defineNuxtPlugin({
       ]
       if (event.context?.robots?.rule)
         rules.push(event.context.robots.rule)
-      return isNoIndexRule(rules)
+      return isUnscopedNoIndexRule(rules)
     }
 
     const initialStatus = getErrorStatus()
-    if (isPermanentErrorStatus(initialStatus) && ctx) {
+    if (prerenderedNotFound && ctx) {
       ctx.rule = resolveDisabledRule(ctx.rule)
       ctx.indexable = false
     }
