@@ -6,5 +6,6 @@ export default defineNuxtConfig({
   robots: { robotsTxt: false },
   routeRules: {
     '/noai-404': { robots: { noindex: true, noai: true } },
+    '/locked-500': { robots: false },
   },
 })

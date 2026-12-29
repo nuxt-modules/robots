@@ -1058,21 +1058,103 @@ export function robotsDirectivesFromObject(obj: Record<string, any>): string[] {
 /**
  * Whether a robots rule, such as `noindex, nofollow`, stops a search engine from indexing.
  */
-export function isNoIndexRule(rule: string): boolean {
-  return rule.split(',').some(part => ['noindex', 'none'].includes(part.trim()))
+const RFC_WEEKDAY_RE = /^(?:mon(?:day)?|tue(?:sday)?|wed(?:nesday)?|thu(?:rsday)?|fri(?:day)?|sat(?:urday)?|sun(?:day)?)$/i
+const RFC_DATE_CONTINUATION_RE = /^\s*\d{1,2}[\s-]+[a-z]{3}[\s-]+\d{2,4}\b/i
+const PERMANENT_ERROR_STATUSES = new Set([404, 410, 451])
+const PERMISSIVE_ERROR_DIRECTIVES = new Set(['index', 'all', 'follow'])
+const PARAMETERIZED_ERROR_DIRECTIVES = new Set([
+  'max-snippet',
+  'max-image-preview',
+  'max-video-preview',
+  'unavailable_after',
+])
+
+export function isPermanentErrorStatus(status: number): boolean {
+  return PERMANENT_ERROR_STATUSES.has(status)
 }
 
-const PERMISSIVE_ERROR_DIRECTIVES = new Set(['index', 'all', 'follow'])
+function splitErrorDirectiveTokens(rule: string): string[] {
+  const parts = rule.split(',')
+  const tokens: string[] = []
+  for (let i = 0; i < parts.length; i++) {
+    let token = parts[i]!
+    const match = token.match(/(?:^|:)\s*unavailable_after\s*:\s*([a-z]+)\s*$/i)
+    if (match && RFC_WEEKDAY_RE.test(match[1]!) && i + 1 < parts.length && RFC_DATE_CONTINUATION_RE.test(parts[i + 1]!))
+      token = `${token},${parts[++i]!}`
+    tokens.push(token)
+  }
+  return tokens
+}
 
-function isPermissiveErrorDirective(token: string): boolean {
-  const lower = token.toLowerCase()
-  if (PERMISSIVE_ERROR_DIRECTIVES.has(lower))
+function parseErrorDirectiveEntries(rule: string | readonly string[]): Array<{ crawler: string, crawlerRaw: string, body: string, name: string }> {
+  const fields = Array.isArray(rule)
+    ? rule
+    : [rule]
+  const entries: Array<{ crawler: string, crawlerRaw: string, body: string, name: string }> = []
+  for (const field of fields) {
+    let activeCrawler = ''
+    let activeCrawlerRaw = ''
+    for (const raw of splitErrorDirectiveTokens(field)) {
+      const trimmed = raw.trim()
+      if (!trimmed)
+        continue
+      const colon = trimmed.indexOf(':')
+      if (colon !== -1) {
+        const leftRaw = trimmed.slice(0, colon).trim()
+        const left = leftRaw.toLowerCase()
+        if (PARAMETERIZED_ERROR_DIRECTIVES.has(left)) {
+          entries.push({
+            crawler: activeCrawler,
+            crawlerRaw: activeCrawlerRaw,
+            body: trimmed,
+            name: left,
+          })
+          continue
+        }
+        if (/^[\w-]+$/.test(leftRaw)) {
+          activeCrawler = left
+          activeCrawlerRaw = leftRaw
+          const right = trimmed.slice(colon + 1).trim()
+          if (!right)
+            continue
+          const rightColon = right.indexOf(':')
+          const name = (rightColon === -1
+            ? right
+            : right.slice(0, rightColon)).trim().toLowerCase()
+          entries.push({
+            crawler: activeCrawler,
+            crawlerRaw: activeCrawlerRaw,
+            body: right,
+            name,
+          })
+          continue
+        }
+      }
+      entries.push({
+        crawler: activeCrawler,
+        crawlerRaw: activeCrawlerRaw,
+        body: trimmed,
+        name: trimmed.toLowerCase(),
+      })
+    }
+  }
+  return entries
+}
+
+/**
+ * Whether a robots rule (or array of header values), such as `noindex, nofollow`, stops a search engine from indexing.
+ */
+export function isNoIndexRule(rule: string | readonly string[]): boolean {
+  return parseErrorDirectiveEntries(rule).some(entry => entry.name === 'noindex' || entry.name === 'none')
+}
+
+function isPermissiveErrorDirective(name: string, body: string): boolean {
+  if (PERMISSIVE_ERROR_DIRECTIVES.has(name))
     return true
-  const colon = lower.indexOf(':')
+  const colon = body.indexOf(':')
   if (colon === -1)
     return false
-  const name = lower.slice(0, colon).trim()
-  const val = lower.slice(colon + 1).trim()
+  const val = body.slice(colon + 1).trim().toLowerCase()
   if (name === 'max-snippet' || name === 'max-video-preview')
     return val === '-1'
   if (name === 'max-image-preview')
@@ -1082,36 +1164,43 @@ function isPermissiveErrorDirective(token: string): boolean {
 
 /**
  * Combine `robotsDisabledValue` with non-conflicting crawler directives (such as `noai` or `noarchive`)
- * from existing rules when enforcing noindex on error responses.
+ * from existing rules when enforcing noindex on permanent error responses (`404`, `410`, `451`).
  */
 export function mergeDisabledRobotsRule(disabledValue: string, existingRule?: string | readonly string[]): string {
-  const baseParts = disabledValue.split(',').map(p => p.trim()).filter(Boolean)
+  const baseEntries = parseErrorDirectiveEntries(disabledValue)
+  const baseParts = baseEntries.map(e => e.crawler
+    ? `${e.crawlerRaw}: ${e.body}`
+    : e.body)
   if (!existingRule)
     return baseParts.join(', ')
-  const fields = Array.isArray(existingRule)
-    ? existingRule
-    : [existingRule]
-  const seen = new Set(baseParts.map(p => p.toLowerCase()))
-  const hasNone = seen.has('none')
-  const extras: string[] = []
-  for (const field of fields) {
-    for (const raw of field.split(',')) {
-      const token = raw.trim()
-      if (!token)
-        continue
-      const lower = token.toLowerCase()
-      if (isPermissiveErrorDirective(token) || seen.has(lower))
-        continue
-      if (hasNone && (lower === 'noindex' || lower === 'nofollow'))
-        continue
-      seen.add(lower)
-      extras.push(token)
+  const seen = new Set(baseEntries.map(e => `${e.crawler}:${e.body.toLowerCase()}`))
+  const hasNone = baseEntries.some(e => !e.crawler && e.name === 'none')
+  const extras: Array<{ crawler: string, crawlerRaw: string, body: string }> = []
+  for (const entry of parseErrorDirectiveEntries(existingRule)) {
+    if (isPermissiveErrorDirective(entry.name, entry.body))
+      continue
+    if (hasNone && !entry.crawler && (entry.name === 'noindex' || entry.name === 'nofollow'))
+      continue
+    const key = `${entry.crawler}:${entry.body.toLowerCase()}`
+    if (seen.has(key))
+      continue
+    seen.add(key)
+    extras.push(entry)
+  }
+  const output = [...baseParts]
+  let emittedCrawler = ''
+  for (const entry of extras) {
+    if (entry.crawler !== emittedCrawler) {
+      emittedCrawler = entry.crawler
+      output.push(entry.crawler
+        ? `${entry.crawlerRaw}: ${entry.body}`
+        : entry.body)
+    }
+    else {
+      output.push(entry.body)
     }
   }
-  return [
-    ...baseParts,
-    ...extras,
-  ].join(', ')
+  return output.join(', ')
 }
 
 export function normaliseRobotsRouteRule(config: RobotsRouteRuleConfig | undefined | null) {

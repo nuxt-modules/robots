@@ -789,7 +789,7 @@ export default defineNuxtModule<ModuleOptions>({
       nitro3: addServerTemplate({
         filename: `${nuxt.options.buildDir}/robots-header.mjs`,
         getContents: () => `
-import { mergeDisabledRobotsRule } from '@nuxtjs/robots/util'
+import { isNoIndexRule, isPermanentErrorStatus, mergeDisabledRobotsRule } from ${JSON.stringify(resolve('./util'))}
 import { defineNitroPlugin } from '#nuxtseo/nitro'
 import { useRuntimeConfigNuxtRobots } from ${JSON.stringify(resolve('./runtime/server/composables/useRuntimeConfigNuxtRobots'))}
 export default defineNitroPlugin((nitroApp) => {
@@ -799,12 +799,19 @@ export default defineNitroPlugin((nitroApp) => {
       response.headers.set('Content-Signal', contentSignalHeader)
     if (!header)
       return
-    if (response.status >= 400) {
-      const existing = [
-        response.headers.get('x-robots-tag'),
-        event.context.robots?.rule,
-      ].filter(Boolean)
+    const existing = [
+      response.headers.get('x-robots-tag'),
+      event.context.robots?.rule,
+    ].filter(Boolean)
+    if (isPermanentErrorStatus(response.status)) {
       response.headers.set('X-Robots-Tag', mergeDisabledRobotsRule(robotsDisabledValue, existing))
+    }
+    else if (response.status >= 400) {
+      const alreadyNonIndexable = event.context.robots?.indexable === false || isNoIndexRule(existing)
+      if (!alreadyNonIndexable)
+        response.headers.delete('X-Robots-Tag')
+      else if (event.context.robots?.rule)
+        response.headers.set('X-Robots-Tag', event.context.robots.rule)
     }
     else {
       const rule = event.context.robots?.rule
