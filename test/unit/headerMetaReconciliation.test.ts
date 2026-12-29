@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest'
-import { isNoIndexRule, mergeRobotsHeaderWithConfiguredRestrictions, normalizeRobotsHeaderValue, reconcileRobotsHeaderWithMeta } from '../../src/util'
+import { isUnscopedNoIndexRule, mergeRobotsHeaderWithConfiguredRestrictions, normalizeRobotsHeaderValue, reconcileRobotsHeaderWithMeta } from '../../src/util'
 
 const ENABLED_RULE = 'index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1'
 const DISABLED_RULE = 'noindex, nofollow'
 
-describe('isNoIndexRule', () => {
+describe('isUnscopedNoIndexRule', () => {
   it.each([
     ['noindex', true],
     ['noindex, nofollow', true],
@@ -18,12 +18,12 @@ describe('isNoIndexRule', () => {
     ['unavailable_after: Wed, 25 Jun 2031 15:00:00 GMT, noindex', true],
     ['unavailable_after: Wednesday, 25-Jun-31 15:00:00 GMT, none', true],
     ['unavailable_after: Wed, noindex', true],
-    ['googlebot: unavailable_after: Wed, 25 Jun 2031 15:00:00 GMT, noindex', true],
-    ['googlebot: nofollow, noindex', true],
+    ['googlebot: unavailable_after: Wed, 25 Jun 2031 15:00:00 GMT, noindex', false],
+    ['googlebot: nofollow, noindex', false],
     ['no\u200Bindex', false],
     ['noindex\u200B', false],
   ])('classifies %j as %s', (rule, expected) => {
-    expect(isNoIndexRule(rule)).toBe(expected)
+    expect(isUnscopedNoIndexRule(rule)).toBe(expected)
   })
 })
 

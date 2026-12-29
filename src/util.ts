@@ -1056,10 +1056,10 @@ export function robotsDirectivesFromObject(obj: Record<string, any>): string[] {
 }
 
 /**
- * Whether a robots rule (or array of `X-Robots-Tag` header field values) stops a search engine from indexing.
+ * Whether a robots rule, such as `noindex, nofollow`, stops a search engine from indexing.
  */
-export function isNoIndexRule(rule: string | readonly string[]): boolean {
-  return parseRobotsHeaderFields(rule).some(d => d.name === 'noindex' || d.name === 'none')
+export function isNoIndexRule(rule: string): boolean {
+  return rule.split(',').some(part => ['noindex', 'none'].includes(part.trim()))
 }
 
 /**
@@ -1309,32 +1309,79 @@ function formatRobotsHeaderFields(directives: readonly ParsedRobotsDirective[]):
   return fields
 }
 
-const META_TAG_RE = /<meta\b([^>]*)>/gi
 const META_ATTR_RE = /([a-z][\w:-]*)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'=<>`]+))/gi
-const INERT_HEAD_BLOCKS_RE = /<!--[\s\S]*?-->|<script\b[^>]*>[\s\S]*?<\/script\s*>|<style\b[^>]*>[\s\S]*?<\/style\s*>|<template\b[^>]*>[\s\S]*?<\/template\s*>/gi
+const SKIP_FALLBACK_TAGS = ['script', 'style', 'template'] as const
+
+function findClosingTagEnd(lower: string, tag: string, from: number): number {
+  const needle = `</${tag}`
+  let pos = from
+  while (pos < lower.length) {
+    const idx = lower.indexOf(needle, pos)
+    if (idx === -1)
+      return lower.length
+    const after = lower[idx + needle.length]
+    if (!after || after === '>' || after === '/' || /\s/.test(after)) {
+      const gt = lower.indexOf('>', idx + needle.length)
+      return gt === -1
+        ? lower.length
+        : gt + 1
+    }
+    pos = idx + needle.length
+  }
+  return lower.length
+}
 
 /**
  * Lightweight fallback extractor for raw HTML head strings when Unhead structured tags
  * were not captured on `event.context`.
  */
 export function extractRobotsMetaContents(html: string): string[] {
-  if (!html || !/<meta\b/i.test(html) || !/\brobots\b/i.test(html))
+  if (!html)
     return []
-  const cleaned = html.replace(INERT_HEAD_BLOCKS_RE, '')
+  const lower = html.toLowerCase()
+  if (!lower.includes('<meta') || !lower.includes('robots'))
+    return []
   const results: string[] = []
-  for (const match of cleaned.matchAll(META_TAG_RE)) {
-    let name = ''
-    let content = ''
-    for (const attr of match[1]!.matchAll(META_ATTR_RE)) {
-      const key = attr[1]!.toLowerCase()
-      const val = (attr[2] ?? attr[3] ?? attr[4] ?? '').trim()
-      if (key === 'name')
-        name = val.toLowerCase()
-      else if (key === 'content')
-        content = val
+  let i = 0
+  while (i < html.length) {
+    const lt = html.indexOf('<', i)
+    if (lt === -1)
+      break
+    if (html.startsWith('<!--', lt)) {
+      const end = html.indexOf('-->', lt + 4)
+      i = end === -1
+        ? html.length
+        : end + 3
+      continue
     }
-    if (name === 'robots' && content)
-      results.push(content)
+    const gt = html.indexOf('>', lt + 1)
+    if (gt === -1)
+      break
+    const skippedTag = SKIP_FALLBACK_TAGS.find((tag) => {
+      if (!lower.startsWith(`<${tag}`, lt))
+        return false
+      const ch = lower[lt + 1 + tag.length]
+      return ch === '>' || ch === '/' || (ch !== undefined && /\s/.test(ch))
+    })
+    if (skippedTag) {
+      i = findClosingTagEnd(lower, skippedTag, gt + 1)
+      continue
+    }
+    if (lower.startsWith('<meta', lt) && /\s/.test(html[lt + 5] || '')) {
+      let name = ''
+      let content = ''
+      for (const attr of html.slice(lt + 5, gt).matchAll(META_ATTR_RE)) {
+        const key = attr[1]!.toLowerCase()
+        const val = (attr[2] ?? attr[3] ?? attr[4] ?? '').trim()
+        if (key === 'name')
+          name = val.toLowerCase()
+        else if (key === 'content')
+          content = val
+      }
+      if (name === 'robots' && content)
+        results.push(content)
+    }
+    i = gt + 1
   }
   return results
 }
