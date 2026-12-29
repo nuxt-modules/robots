@@ -789,16 +789,37 @@ export default defineNuxtModule<ModuleOptions>({
       nitro3: addServerTemplate({
         filename: `${nuxt.options.buildDir}/robots-header.mjs`,
         getContents: () => `
+import { isPermanentErrorStatus, isUnscopedNoIndexRule, mergeDisabledRobotsRule } from ${JSON.stringify(resolve('./util'))}
 import { defineNitroPlugin } from '#nuxtseo/nitro'
 import { useRuntimeConfigNuxtRobots } from ${JSON.stringify(resolve('./runtime/server/composables/useRuntimeConfigNuxtRobots'))}
 export default defineNitroPlugin((nitroApp) => {
   nitroApp.hooks.hook('response', (response, event) => {
-    const { contentSignalHeader } = useRuntimeConfigNuxtRobots(event)
+    const { contentSignalHeader, header, robotsDisabledValue } = useRuntimeConfigNuxtRobots(event)
     if (contentSignalHeader && !response.headers.has('content-signal'))
       response.headers.set('Content-Signal', contentSignalHeader)
-    const rule = event.context.robots?.rule
-    if (rule && useRuntimeConfigNuxtRobots(event).header)
-      response.headers.set('X-Robots-Tag', rule)
+    if (!header)
+      return
+    const responseHeader = response.headers.get('x-robots-tag')
+    const existing = [
+      responseHeader,
+      event.context.robots?.rule,
+    ].filter(Boolean)
+    if (isPermanentErrorStatus(response.status)) {
+      response.headers.set('X-Robots-Tag', mergeDisabledRobotsRule(robotsDisabledValue, existing))
+    }
+    else if (response.status >= 400) {
+      const headerHasNoIndex = Boolean(responseHeader && isUnscopedNoIndexRule(responseHeader))
+      const routeNonIndexable = event.context.robots?.indexable === false || Boolean(event.context.robots?.rule && isUnscopedNoIndexRule(event.context.robots.rule))
+      if (!headerHasNoIndex && !routeNonIndexable)
+        response.headers.delete('X-Robots-Tag')
+      else if (!headerHasNoIndex && event.context.robots?.rule)
+        response.headers.set('X-Robots-Tag', event.context.robots.rule)
+    }
+    else {
+      const rule = event.context.robots?.rule
+      if (rule)
+        response.headers.set('X-Robots-Tag', rule)
+    }
   })
 })
 `,
